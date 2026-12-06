@@ -1,0 +1,278 @@
+
+@import "tailwindcss";
+
+/* =========================================
+   GLOBAL STYLES
+========================================= */
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #08090d;
+  color: white;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+
+/* =========================================
+   LIGHT THEME
+========================================= */
+
+html[data-theme="light"] {
+  color-scheme: light;
+}
+
+html[data-theme="light"] body {
+  background: #f3f4f6 !important;
+  color: #1f2937;
+}
+
+/* Main application surfaces */
+html[data-theme="light"] [class~="bg-[#08090d]"],
+html[data-theme="light"] [class~="bg-[#08090d]/85"],
+html[data-theme="light"] [class~="bg-[#0d0f17]"],
+html[data-theme="light"] [class~="bg-[#0d0e14]/95"],
+html[data-theme="light"] [class~="bg-[#10121b]"] {
+  background-color: #ffffff !important;
+}
+
+html[data-theme="light"] [class~="bg-[#080a10]"],
+html[data-theme="light"] [class~="bg-black/20"],
+html[data-theme="light"] [class~="bg-black/30"],
+html[data-theme="light"] [class~="bg-white/3"],
+html[data-theme="light"] [class~="bg-white/4"],
+html[data-theme="light"] [class~="bg-white/5"],
+html[data-theme="light"] [class~="bg-white/[0.04]"] {
+  background-color: #f3f4f6 !important;
+}
+
+/* Light theme text */
+html[data-theme="light"] .text-white {
+  color: #1f2937 !important;
+}
+
+html[data-theme="light"] .text-gray-200,
+html[data-theme="light"] .text-gray-300,
+html[data-theme="light"] .text-gray-400 {
+  color: #4b5563 !important;
+}
+
+html[data-theme="light"] .text-gray-500,
+html[data-theme="light"] .text-gray-600 {
+  color: #6b7280 !important;
+}
+
+/* Keep button text white */
+html[data-theme="light"] button.text-white,
+html[data-theme="light"] button .text-white {
+  color: #ffffff !important;
+}
+
+/* Borders */
+html[data-theme="light"] [class*="border-white"] {
+  border-color: rgba(31, 41, 55, 0.12) !important;
+}
+
+/* Inputs */
+html[data-theme="light"] input,
+html[data-theme="light"] textarea,
+html[data-theme="light"] select {
+  color: #1f2937;
+}
+
+html[data-theme="light"] input::placeholder,
+html[data-theme="light"] textarea::placeholder {
+  color: #9ca3af;
+}
+
+/* =========================================
+   RED CINEMATIC THEME
+========================================= */
+
+html[data-theme="red"] {
+  color-scheme: dark;
+}
+
+html[data-theme="red"] body {
+  background: #10070b !important;
+  color: #ffffff;
+}
+
+html[data-theme="red"] [class~="bg-[#08090d]"],
+html[data-theme="red"] [class~="bg-[#08090d]/85"] {
+  background-color: #10070b !important;
+}
+
+html[data-theme="red"] [class~="bg-[#0d0f17]"],
+html[data-theme="red"] [class~="bg-[#0d0e14]/95"] {
+  background-color: #190b12 !important;
+}
+
+html[data-theme="red"] [class~="bg-[#080a10]"] {
+  background-color: #10080d !important;
+}
+
+html[data-theme="red"] [class~="bg-black/20"] {
+  background-color: rgba(75, 10, 25, 0.18) !important;
+}
+
+/* =========================================
+   MY COLLECTION - THEME SUPPORT
+========================================= */
+
+/* Light theme */
+html[data-theme="light"] .collection-page {
+  color: #1f2937 !important;
+}
+
+/* Anime cards and franchise panels */
+html[data-theme="light"] .collection-page [class*="from-[#191919]"] {
+  background-image: linear-gradient(
+    to bottom,
+    #ffffff,
+    #f8fafc
+  ) !important;
+}
+
+html[data-theme="light"] .collection-page [class*="to-[#101010]"] {
+  background-color: #f8fafc !important;
+}
+
+/* Collection surfaces */
+html[data-theme="light"] .collection-page [class*="bg-[#111114]"],
+html[data-theme="light"] .collection-page [class*="bg-[#202020]"],
+html[data-theme="light"] .collection-page [class*="bg-[#151515]"],
+html[data-theme="light"] .collection-page [class*="bg-[#171717]"] {
+  background-color: #ffffff !important;
+}
+
+/* Collection inputs */
+html[data-theme="light"] .collection-page input,
+html[data-theme="light"] .collection-page select {
+  background-color: #ffffff !important;
+  color: #1f2937 !important;
+  border-color: rgba(31, 41, 55, 0.15) !important;
+}
+
+/* Collection text */
+html[data-theme="light"] .collection-page h1,
+html[data-theme="light"] .collection-page h2,
+html[data-theme="light"] .collection-page h3 {
+  color: #1f2937 !important;
+}
+
+/* Red theme */
+html[data-theme="red"] .collection-page {
+  color: #ffffff;
+}
+
+html[data-theme="red"] .collection-page [class*="from-[#191919]"] {
+  background-image: linear-gradient(
+    to bottom,
+    #270d18,
+    #170911
+  ) !important;
+}
+
+html[data-theme="red"] .collection-page [class*="to-[#101010]"] {
+  background-color: #170911 !important;
+}
+
+html[data-theme="red"] .collection-page [class*="bg-[#111114]"],
+html[data-theme="red"] .collection-page [class*="bg-[#202020]"],
+html[data-theme="red"] .collection-page [class*="bg-[#151515]"] {
+  background-color: #210c16 !important;
+}
+
+/* =========================================
+   SMOOTH TRANSITIONS
+========================================= */
+
+body,
+aside,
+header,
+main,
+section,
+input,
+button,
+select,
+.collection-page > div {
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+/* =========================================
+   WATCHLIST THEME SUPPORT
+========================================= */
+
+/* LIGHT THEME */
+html[data-theme="light"] .watchlist-page {
+  color: #1f2937 !important;
+}
+
+html[data-theme="light"] .watchlist-page .watchlist-surface {
+  background-color: #ffffff !important;
+  background-image: none !important;
+  border-color: rgba(31, 41, 55, 0.12) !important;
+}
+
+html[data-theme="light"] .watchlist-page .watchlist-inner,
+html[data-theme="light"] .watchlist-page .watchlist-entry,
+html[data-theme="light"] .watchlist-page .watchlist-input,
+html[data-theme="light"] .watchlist-page .watchlist-entries {
+  background-color: #f3f4f6 !important;
+  color: #1f2937 !important;
+}
+
+html[data-theme="light"] .watchlist-page h1,
+html[data-theme="light"] .watchlist-page h2,
+html[data-theme="light"] .watchlist-page h3,
+html[data-theme="light"] .watchlist-page .watchlist-entry button {
+  color: #1f2937;
+}
+
+html[data-theme="light"] .watchlist-page .watchlist-entry {
+  border-color: rgba(31, 41, 55, 0.1) !important;
+}
+
+/* RED CINEMATIC THEME */
+html[data-theme="red"] .watchlist-page .watchlist-surface {
+  background-color: #190b12 !important;
+  border-color: rgba(229, 9, 20, 0.2) !important;
+}
+
+html[data-theme="red"] .watchlist-page .watchlist-inner,
+html[data-theme="red"] .watchlist-page .watchlist-entry,
+html[data-theme="red"] .watchlist-page .watchlist-entries,
+html[data-theme="red"] .watchlist-page .watchlist-input {
+  background-color: #210c16 !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="red"] .watchlist-page .watchlist-entry {
+  border-color: rgba(229, 9, 20, 0.12) !important;
+}
+
+/* TRANSITIONS */
+.watchlist-page .watchlist-surface,
+.watchlist-page .watchlist-inner,
+.watchlist-page .watchlist-entry,
+.watchlist-page .watchlist-input,
+.watchlist-page .watchlist-entries {
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    color 0.25s ease;
+}
