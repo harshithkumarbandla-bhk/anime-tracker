@@ -94,6 +94,169 @@ const tooltipStyle = {
   fontSize: '12px',
 }
 
+// --------------------------------------------------
+// AniList request cache and rate-limit protection
+// --------------------------------------------------
+
+const genreCache = new Map()
+const genreRequests = new Map()
+
+let anilistCooldownUntil = 0
+let lastAnilistRequestStart = 0
+
+const ANILIST_REQUEST_INTERVAL = 1200
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function waitForAniList() {
+  const now = Date.now()
+
+  const scheduledTime = Math.max(
+    now,
+    lastAnilistRequestStart + ANILIST_REQUEST_INTERVAL,
+    anilistCooldownUntil
+  )
+
+  lastAnilistRequestStart = scheduledTime
+
+  const waitTime = scheduledTime - now
+
+  if (waitTime > 0) {
+    await sleep(waitTime)
+  }
+}
+
+function getRetryDelay(response, attempt) {
+  const retryAfter = response.headers.get('Retry-After')
+
+  if (retryAfter) {
+    const seconds = Number(retryAfter)
+
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(seconds * 1000, 60000)
+    }
+
+    const retryDate = new Date(retryAfter).getTime()
+
+    if (Number.isFinite(retryDate)) {
+      return Math.min(
+        Math.max(retryDate - Date.now(), 1000),
+        60000
+      )
+    }
+  }
+
+  return Math.min(3000 * (attempt + 1), 60000)
+}
+
+async function fetchAniListGenres(animeIds) {
+  const ids = [...animeIds].sort((a, b) => a - b)
+  const cacheKey = ids.join(',')
+
+  // Return previously fetched genre information.
+  if (genreCache.has(cacheKey)) {
+    return genreCache.get(cacheKey)
+  }
+
+  // Reuse an existing request instead of sending duplicates.
+  if (genreRequests.has(cacheKey)) {
+    return genreRequests.get(cacheKey)
+  }
+
+  const requestPromise = (async () => {
+    const query = `
+      query ($ids: [Int]) {
+        Page(perPage: 50) {
+          media(id_in: $ids, type: ANIME) {
+            id
+            genres
+          }
+        }
+      }
+    `
+
+    let lastError = null
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await waitForAniList()
+
+        const response = await fetch('https://graphql.anilist.co', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            query,
+            variables: { ids },
+          }),
+        })
+
+        if (response.status === 429) {
+          const retryDelay = getRetryDelay(response, attempt)
+
+          anilistCooldownUntil = Math.max(
+            anilistCooldownUntil,
+            Date.now() + retryDelay
+          )
+
+          lastError = new Error(
+            'AniList is receiving too many requests. Please try again later.'
+          )
+
+          if (attempt < 2) {
+            continue
+          }
+
+          throw lastError
+        }
+
+        if (!response.ok) {
+          throw new Error(
+            `Unable to load genre information (HTTP ${response.status}).`
+          )
+        }
+
+        const result = await response.json()
+
+        if (result.errors) {
+          throw new Error(
+            'AniList could not load genre information.'
+          )
+        }
+
+        const media = result.data?.Page?.media || []
+
+        // Cache only successful responses.
+        genreCache.set(cacheKey, media)
+
+        return media
+      } catch (fetchError) {
+        lastError = fetchError
+
+        if (attempt < 2) {
+          await sleep(1500 * (attempt + 1))
+        }
+      }
+    }
+
+    throw lastError || new Error(
+      'Unable to load genres right now.'
+    )
+  })()
+
+  genreRequests.set(cacheKey, requestPromise)
+
+  try {
+    return await requestPromise
+  } finally {
+    genreRequests.delete(cacheKey)
+  }
+}
+
 function formatNumber(value) {
   return Number(value || 0).toLocaleString()
 }
@@ -141,7 +304,12 @@ function StatCard({
   )
 }
 
-function SectionHeader({ icon: Icon, title, subtitle, color = '#e50914' }) {
+function SectionHeader({
+  icon: Icon,
+  title,
+  subtitle,
+  color = '#e50914',
+}) {
   return (
     <div className="mb-5 flex min-w-0 items-center gap-3">
       <div
@@ -155,6 +323,7 @@ function SectionHeader({ icon: Icon, title, subtitle, color = '#e50914' }) {
         <h2 className="text-sm font-bold text-white sm:text-base">
           {title}
         </h2>
+
         <p className="mt-0.5 text-[10px] leading-4 text-gray-500 sm:text-[11px]">
           {subtitle}
         </p>
@@ -183,86 +352,27 @@ function Statistics() {
   const [error, setError] = useState('')
   const [genreError, setGenreError] = useState('')
 
+  // --------------------------------------------------
+  // Load collection and completed anime genres
+  // --------------------------------------------------
+
   useEffect(() => {
     let isMounted = true
 
     async function fetchGenres(animeIds) {
       const genreMap = {}
 
+      // AniList supports up to 50 IDs per request.
       for (let i = 0; i < animeIds.length; i += 50) {
         const ids = animeIds.slice(i, i + 50)
 
-        const query = `
-          query ($ids: [Int]) {
-            Page(perPage: 50) {
-              media(id_in: $ids, type: ANIME) {
-                id
-                genres
-              }
-            }
-          }
-        `
+        const media = await fetchAniListGenres(ids)
 
-        let success = false
-        let lastError = null
-
-        for (let attempt = 0; attempt < 3; attempt++) {
-          try {
-            const response = await fetch('https://graphql.anilist.co', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Accept: 'application/json',
-              },
-              body: JSON.stringify({
-                query,
-                variables: { ids },
-              }),
-            })
-
-            if (response.status === 429) {
-              await new Promise((resolve) =>
-                setTimeout(resolve, 2000 * (attempt + 1))
-              )
-              continue
-            }
-
-            if (!response.ok) {
-              throw new Error('Unable to load genre information.')
-            }
-
-            const result = await response.json()
-
-            if (result.errors) {
-              throw new Error('AniList could not load genre information.')
-            }
-
-            result.data?.Page?.media?.forEach((anime) => {
-              anime.genres?.forEach((genre) => {
-                genreMap[genre] = (genreMap[genre] || 0) + 1
-              })
-            })
-
-            success = true
-            break
-          } catch (fetchError) {
-            lastError = fetchError
-
-            if (attempt < 2) {
-              await new Promise((resolve) =>
-                setTimeout(resolve, 1200 * (attempt + 1))
-              )
-            }
-          }
-        }
-
-        if (!success) {
-          throw lastError || new Error('Unable to load genres right now.')
-        }
-
-        if (i + 50 < animeIds.length) {
-          await new Promise((resolve) => setTimeout(resolve, 1100))
-        }
+        media.forEach((anime) => {
+          anime.genres?.forEach((genre) => {
+            genreMap[genre] = (genreMap[genre] || 0) + 1
+          })
+        })
       }
 
       return Object.entries(genreMap)
@@ -275,67 +385,89 @@ function Statistics() {
         setAnimeList([])
         setGenreCounts([])
         setLoading(false)
+        setGenreLoading(false)
         return
       }
 
       setLoading(true)
+      setGenreLoading(false)
       setError('')
       setGenreError('')
       setGenreCounts([])
 
-      const { data, error: fetchError } = await supabase
-        .from('anime')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('is_watchlist', false)
-
-      if (!isMounted) return
-
-      if (fetchError) {
-        setError(fetchError.message)
-        setAnimeList([])
-        setLoading(false)
-        return
-      }
-
-      const collection = data || []
-
-      setAnimeList(collection)
-      setLoading(false)
-
-      // Fetch genres only for completed anime.
-      const completedAnime = collection.filter(
-        (anime) => anime.status === 'Completed'
-      )
-
-      const animeIds = [
-        ...new Set(
-          completedAnime
-            .map((anime) => Number(anime.anilist_id))
-            .filter((id) => Number.isInteger(id) && id > 0)
-        ),
-      ]
-
-      if (!animeIds.length) {
-        setGenreCounts([])
-        return
-      }
-
-      setGenreLoading(true)
-
       try {
-        const genres = await fetchGenres(animeIds)
+        const { data, error: fetchError } = await supabase
+          .from('anime')
+          .select('*')
+          .eq('user_id', user.id)
+          .eq('is_watchlist', false)
+
+        if (!isMounted) return
+
+        if (fetchError) {
+          throw fetchError
+        }
+
+        const collection = data || []
+
+        setAnimeList(collection)
+        setLoading(false)
+
+        // Fetch genres only for completed anime.
+        const completedAnime = collection.filter(
+          (anime) => anime.status === 'Completed'
+        )
+
+        const animeIds = [
+          ...new Set(
+            completedAnime
+              .map((anime) => Number(anime.anilist_id))
+              .filter(
+                (id) => Number.isInteger(id) && id > 0
+              )
+          ),
+        ]
+
+        if (!animeIds.length) {
+          setGenreCounts([])
+          setGenreLoading(false)
+          return
+        }
+
+        setGenreLoading(true)
+
+        try {
+          const genres = await fetchGenres(animeIds)
+
+          if (isMounted) {
+            setGenreCounts(genres)
+            setGenreError('')
+          }
+        } catch (genreFetchError) {
+          console.error(
+            'Statistics genre loading error:',
+            genreFetchError
+          )
+
+          if (isMounted) {
+            setGenreError(genreFetchError.message)
+            setGenreCounts([])
+          }
+        } finally {
+          if (isMounted) {
+            setGenreLoading(false)
+          }
+        }
+      } catch (fetchError) {
+        console.error(
+          'Statistics collection loading error:',
+          fetchError
+        )
 
         if (isMounted) {
-          setGenreCounts(genres)
-        }
-      } catch (genreFetchError) {
-        if (isMounted) {
-          setGenreError(genreFetchError.message)
-        }
-      } finally {
-        if (isMounted) {
-          setGenreLoading(false)
+          setError(fetchError.message)
+          setAnimeList([])
+          setLoading(false)
         }
       }
     }
@@ -347,7 +479,10 @@ function Statistics() {
     }
   }, [user?.id])
 
-  // Overall Collection statistics.
+  // --------------------------------------------------
+  // Overall collection statistics
+  // --------------------------------------------------
+
   const totalAnime = animeList.length
 
   const completedAnime = animeList.filter(
@@ -385,7 +520,9 @@ function Statistics() {
         Number(anime.total_episodes) || 0
       )
 
-      return total + (watched > 0 ? watched : totalAvailable)
+      return total + (
+        watched > 0 ? watched : totalAvailable
+      )
     },
     0
   )
@@ -405,7 +542,6 @@ function Statistics() {
         ) / completedRatedAnime.length
       ).toFixed(1)
     : '0.0'
-
 
   const estimatedMinutes = completedEpisodes * 24
   const watchHours = Math.floor(estimatedMinutes / 60)
@@ -433,13 +569,18 @@ function Statistics() {
         Number(anime.total_episodes) || 0
       )
 
-      return total + (available > 0 ? available : watched)
+      return total + (
+        available > 0 ? available : watched
+      )
     },
     0
   )
 
   const completedEpisodeProgress = completedProgress
-    ? Math.min(100, (completedEpisodes / completedProgress) * 100)
+    ? Math.min(
+        100,
+        (completedEpisodes / completedProgress) * 100
+      )
     : 0
 
   const statusCounts = {
@@ -464,6 +605,10 @@ function Statistics() {
     .sort((a, b) => Number(b.rating) - Number(a.rating))
     .slice(0, 5)
 
+  // --------------------------------------------------
+  // Loading and error screens
+  // --------------------------------------------------
+
   if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
@@ -472,6 +617,7 @@ function Statistics() {
             size={34}
             className="mx-auto animate-spin text-red-500"
           />
+
           <p className="mt-4 text-sm text-gray-400">
             Preparing your completed anime analytics...
           </p>
@@ -486,10 +632,17 @@ function Statistics() {
         <p className="font-semibold text-red-300">
           Unable to load statistics
         </p>
-        <p className="mt-2 text-sm text-red-200/70">{error}</p>
+
+        <p className="mt-2 text-sm text-red-200/70">
+          {error}
+        </p>
       </div>
     )
   }
+
+  // --------------------------------------------------
+  // Statistics dashboard
+  // --------------------------------------------------
 
   return (
     <div className="min-w-0 space-y-5 pb-28 sm:space-y-6 sm:pb-10">
@@ -499,6 +652,7 @@ function Statistics() {
         <div className="min-w-0">
           <div className="mb-2 flex items-center gap-2">
             <div className="h-1 w-7 rounded-full bg-red-500" />
+
             <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-red-400">
               Your personal insights
             </span>
@@ -516,6 +670,7 @@ function Statistics() {
 
         <div className="flex w-fit items-center gap-2 rounded-xl border border-emerald-500/15 bg-emerald-500/5 px-3 py-2">
           <Activity size={15} className="text-emerald-400" />
+
           <span className="text-xs font-medium text-gray-300">
             Completed anime overview
           </span>
@@ -526,6 +681,7 @@ function Statistics() {
       <div>
         <div className="mb-3 flex items-center gap-2">
           <CheckCircle size={17} className="text-emerald-400" />
+
           <h2 className="text-sm font-bold text-white">
             Your Completed Anime
           </h2>
@@ -585,6 +741,7 @@ function Statistics() {
               <span className="text-xs text-gray-400">
                 Collection completion rate
               </span>
+
               <span className="text-lg font-bold text-emerald-400">
                 {completionRate}%
               </span>
@@ -606,18 +763,26 @@ function Statistics() {
           <div className="grid grid-cols-2 gap-3 sm:w-64">
             <div className="rounded-xl border border-emerald-500/10 bg-emerald-500/5 p-3">
               <CheckCircle size={17} className="text-emerald-400" />
+
               <p className="mt-2 text-xl font-bold text-white">
                 {completed}
               </p>
-              <p className="text-[10px] text-gray-500">Completed</p>
+
+              <p className="text-[10px] text-gray-500">
+                Completed
+              </p>
             </div>
 
             <div className="rounded-xl border border-blue-500/10 bg-blue-500/5 p-3">
               <Play size={17} className="text-blue-400" />
+
               <p className="mt-2 text-xl font-bold text-white">
                 {watching}
               </p>
-              <p className="text-[10px] text-gray-500">Watching</p>
+
+              <p className="text-[10px] text-gray-500">
+                Watching
+              </p>
             </div>
           </div>
         </div>
@@ -648,6 +813,7 @@ function Statistics() {
 
             <div className="mt-5 flex items-center gap-2 text-[11px] text-cyan-400">
               <Activity size={14} />
+
               <span>Based on episodes completed</span>
             </div>
           </div>
@@ -672,6 +838,7 @@ function Statistics() {
                 <p className="text-3xl font-bold text-white">
                   {formatNumber(completedEpisodes)}
                 </p>
+
                 <p className="mt-1 text-xs text-gray-500">
                   Episodes recorded as watched
                 </p>
@@ -711,6 +878,7 @@ function Statistics() {
               className="animate-spin text-purple-400"
               size={27}
             />
+
             <p className="mt-3 text-xs text-gray-500">
               Analyzing your completed anime genres...
             </p>
@@ -720,8 +888,10 @@ function Statistics() {
             <p className="text-xs text-amber-300">
               Genre information is temporarily unavailable.
             </p>
+
             <p className="mt-1 text-[11px] text-gray-500">
-              Your other statistics are still available.
+              Your other statistics are still available. AniList may be
+              temporarily rate-limiting requests.
             </p>
           </div>
         ) : topGenres.length ? (
@@ -768,9 +938,11 @@ function Statistics() {
         ) : (
           <div className="flex min-h-48 flex-col items-center justify-center text-center">
             <Tags size={30} className="text-gray-600" />
+
             <p className="mt-3 text-sm font-medium text-gray-400">
               No completed anime genre data yet
             </p>
+
             <p className="mt-1 max-w-xs text-xs leading-5 text-gray-600">
               Mark anime as Completed to see your genre preferences here.
             </p>
@@ -882,6 +1054,7 @@ function Statistics() {
                   <p className="line-clamp-2 text-xs font-semibold text-white sm:text-sm">
                     {anime.title}
                   </p>
+
                   <p className="mt-1 text-[10px] text-gray-500">
                     Completed anime
                   </p>
@@ -892,6 +1065,7 @@ function Statistics() {
                     size={13}
                     className="fill-amber-400 text-amber-400"
                   />
+
                   <span className="text-sm font-bold text-amber-400">
                     {Number(anime.rating).toFixed(1)}
                   </span>
@@ -902,9 +1076,11 @@ function Statistics() {
         ) : (
           <div className="flex min-h-40 flex-col items-center justify-center text-center">
             <Star size={30} className="text-gray-600" />
+
             <p className="mt-3 text-sm font-medium text-gray-400">
               No ratings available
             </p>
+
             <p className="mt-1 text-xs text-gray-600">
               Rate your completed anime to see your favourites here.
             </p>
@@ -953,6 +1129,7 @@ function Statistics() {
                 <span className="text-3xl font-bold text-white">
                   {totalAnime}
                 </span>
+
                 <span className="mt-1 text-[10px] text-gray-500">
                   Total anime
                 </span>
@@ -970,6 +1147,7 @@ function Statistics() {
                       className="h-2 w-2 shrink-0 rounded-full"
                       style={{ backgroundColor: item.color }}
                     />
+
                     <span className="truncate text-[11px] text-gray-400">
                       {item.name}
                     </span>
@@ -985,6 +1163,7 @@ function Statistics() {
         ) : (
           <div className="flex min-h-40 flex-col items-center justify-center text-center">
             <BarChart3 size={30} className="text-gray-600" />
+
             <p className="mt-3 text-sm text-gray-400">
               No Collection data yet
             </p>
@@ -1011,6 +1190,7 @@ function Statistics() {
           {STATUS_CONFIG.map((status) => {
             const Icon = status.icon
             const count = statusCounts[status.name]
+
             const percentage = totalAnime
               ? Math.round((count / totalAnime) * 100)
               : 0

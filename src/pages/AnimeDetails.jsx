@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -76,6 +76,9 @@ const DETAILS_QUERY = `
             format
             episodes
             seasonYear
+            startDate {
+              year
+            }
           }
         }
       }
@@ -96,6 +99,10 @@ const FRANCHISE_QUERY = `
       }
       format
       episodes
+      seasonYear
+      startDate {
+        year
+      }
       relations {
         edges {
           relationType(version: 2)
@@ -111,6 +118,10 @@ const FRANCHISE_QUERY = `
             }
             format
             episodes
+            seasonYear
+            startDate {
+              year
+            }
           }
         }
       }
@@ -166,33 +177,51 @@ function formatRelation(relation) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
-// Discover related anime through AniList relationships.
-async function fetchFranchiseEntries(anime, directRelations) {
+// Fetch connected anime from AniList.
+// This function only retrieves information. It never saves anime.
+async function fetchFranchiseEntries(anime) {
   const entries = new Map()
+  const visited = new Set([anime.id])
 
   entries.set(anime.id, {
     ...anime,
     relationType: 'MAIN',
   })
 
-  let queue = directRelations.map((edge) => ({
-    ...edge.node,
-    relationType: edge.relationType,
-  }))
+  let queue = (anime.relations?.edges || [])
+    .filter((edge) => edge.node?.type === 'ANIME')
+    .map((edge) => ({
+      ...edge.node,
+      relationType: edge.relationType,
+    }))
 
   let depth = 0
 
   while (queue.length > 0 && depth < 3 && entries.size < 40) {
-    const nextQueue = []
+    const currentBatch = []
+    const batchIds = new Set()
 
     for (const item of queue) {
-      if (entries.has(item.id) || entries.size >= 40) continue
+      if (!item?.id) continue
+      if (visited.has(item.id)) continue
+      if (batchIds.has(item.id)) continue
+      if (entries.size + currentBatch.length >= 40) break
 
+      visited.add(item.id)
+      batchIds.add(item.id)
+      currentBatch.push(item)
+    }
+
+    if (currentBatch.length === 0) break
+
+    currentBatch.forEach((item) => {
       entries.set(item.id, item)
+    })
 
-      if (depth === 2) continue
+    if (depth >= 2) break
 
-      try {
+    const responses = await Promise.allSettled(
+      currentBatch.map(async (item) => {
         const response = await fetch(ANILIST_API, {
           method: 'POST',
           headers: {
@@ -205,42 +234,83 @@ async function fetchFranchiseEntries(anime, directRelations) {
           }),
         })
 
-        if (!response.ok) continue
+        if (!response.ok) {
+          throw new Error('Unable to load related anime.')
+        }
 
         const result = await response.json()
 
         if (result.errors) {
-          console.error('AniList franchise error:', result.errors)
-          continue
+          throw new Error(result.errors[0]?.message || 'AniList error.')
         }
 
-        const relations = result.data?.Media?.relations?.edges || []
+        return result.data?.Media?.relations?.edges || []
+      }),
+    )
 
-        relations.forEach((edge) => {
-          const related = edge.node
+    const nextQueue = []
 
-          if (
-            related?.type === 'ANIME' &&
-            !entries.has(related.id) &&
-            related.id !== anime.id &&
-            !nextQueue.some((existing) => existing.id === related.id)
-          ) {
-            nextQueue.push({
-              ...related,
-              relationType: edge.relationType,
-            })
-          }
-        })
-      } catch (error) {
-        console.error('Franchise lookup error:', error)
-      }
-    }
+    responses.forEach((result) => {
+      if (result.status !== 'fulfilled') return
+
+      result.value.forEach((edge) => {
+        const related = edge.node
+
+        if (
+          related?.type === 'ANIME' &&
+          !visited.has(related.id) &&
+          !nextQueue.some((item) => item.id === related.id)
+        ) {
+          nextQueue.push({
+            ...related,
+            relationType: edge.relationType,
+          })
+        }
+      })
+    })
 
     queue = nextQueue
     depth++
   }
 
   return Array.from(entries.values())
+}
+
+// Determine franchise metadata without saving sibling anime.
+function getFranchiseInfo(anime, entries) {
+  if (!anime) {
+    return {
+      franchise_id: null,
+      franchise_name: null,
+      relation_type: 'RELATED',
+    }
+  }
+
+  const ancestors = entries.filter(
+    (entry) =>
+      entry.id !== anime.id &&
+      ['PREQUEL', 'PARENT'].includes(entry.relationType),
+  )
+
+  const root = ancestors.length > 0
+    ? [...ancestors].sort((a, b) => {
+        const yearA = a.startDate?.year || a.seasonYear || Infinity
+        const yearB = b.startDate?.year || b.seasonYear || Infinity
+
+        if (yearA !== yearB) return yearA - yearB
+
+        return a.id - b.id
+      })[0]
+    : anime
+
+  return {
+    franchise_id: `anilist-${root.id}`,
+    franchise_name: getTitle(root),
+    relation_type:
+      anime.id === root.id
+        ? 'MAIN'
+        : entries.find((entry) => entry.id === anime.id)?.relationType || 'RELATED',
+  }
 }
 
 function AnimeDetails() {
@@ -261,10 +331,16 @@ function AnimeDetails() {
   const [currentEntry, setCurrentEntry] = useState(null)
   const [checkingEntry, setCheckingEntry] = useState(false)
 
+  const [relatedSaved, setRelatedSaved] = useState({})
+  const [relatedSavingId, setRelatedSavingId] = useState(null)
+
+  // Store franchise results together with the anime ID.
+  const [franchiseData, setFranchiseData] = useState(null)
+
   const [message, setMessage] = useState('')
   const [messageType, setMessageType] = useState('success')
 
-  // Fetch anime details.
+  // Fetch main anime details.
   useEffect(() => {
     if (!validId) return
 
@@ -272,6 +348,9 @@ function AnimeDetails() {
 
     async function fetchAnimeDetails() {
       try {
+        setLoading(true)
+        setError('')
+
         const response = await fetch(ANILIST_API, {
           method: 'POST',
           headers: {
@@ -317,12 +396,98 @@ function AnimeDetails() {
     return () => controller.abort()
   }, [animeId, validId])
 
-  // Check whether the selected anime is already saved.
+  // Load all connected franchise entries.
+  useEffect(() => {
+    if (!anime?.id) return
+
+    let active = true
+
+    async function loadFranchise() {
+      try {
+        const entries = await fetchFranchiseEntries(anime)
+
+        if (active) {
+          setFranchiseData({
+            animeId: anime.id,
+            entries,
+          })
+        }
+      } catch (err) {
+        console.error('Franchise Loading Error:', err)
+
+        const directEntries = [
+          {
+            ...anime,
+            relationType: 'MAIN',
+          },
+          ...(anime.relations?.edges || [])
+            .filter((edge) => edge.node?.type === 'ANIME')
+            .map((edge) => ({
+              ...edge.node,
+              relationType: edge.relationType,
+            })),
+        ]
+
+        if (active) {
+          const unique = new Map()
+
+          directEntries.forEach((entry) => {
+            unique.set(entry.id, entry)
+          })
+
+          setFranchiseData({
+            animeId: anime.id,
+            entries: Array.from(unique.values()),
+          })
+        }
+      }
+    }
+
+    loadFranchise()
+
+    return () => {
+      active = false
+    }
+  }, [anime])
+
+  // FIXED: Only read franchiseData.entries when both
+  // franchiseData and the current anime actually exist.
+  const franchiseEntries = useMemo(() => {
+    if (
+      anime?.id &&
+      franchiseData?.animeId === anime.id
+    ) {
+      return franchiseData.entries || []
+    }
+
+    if (!anime) return []
+
+    return [
+      {
+        ...anime,
+        relationType: 'MAIN',
+      },
+      ...(anime.relations?.edges || [])
+        .filter((edge) => edge.node?.type === 'ANIME')
+        .map((edge) => ({
+          ...edge.node,
+          relationType: edge.relationType,
+        })),
+    ]
+  }, [franchiseData, anime])
+
+  const franchiseLoading = Boolean(
+    anime?.id && franchiseData?.animeId !== anime.id,
+  )
+
+  // Check whether the main anime is saved.
   useEffect(() => {
     let active = true
 
     async function checkSavedAnime() {
-      if (!anime?.id || !user?.id) return
+      if (!anime?.id || !user?.id) {
+        return
+      }
 
       setCheckingEntry(true)
 
@@ -351,7 +516,7 @@ function AnimeDetails() {
     }
   }, [anime?.id, user?.id])
 
-  // Refresh the selected anime's saved status.
+  // Refresh main anime saved status.
   async function refreshCurrentEntry() {
     if (!anime?.id || !user?.id) return
 
@@ -370,21 +535,74 @@ function AnimeDetails() {
     setCurrentEntry(data || null)
   }
 
-  // Related anime entries.
-  const relatedAnime = (anime?.relations?.edges || [])
-    .filter(
-      (edge) =>
-        edge.node?.type === 'ANIME' &&
-        edge.node.id !== anime?.id,
-    )
-    .filter(
-      (edge, index, array) =>
-        array.findIndex(
-          (item) => item.node.id === edge.node.id,
-        ) === index,
-    )
+  // All related anime except the currently opened anime.
+  const relatedAnime = useMemo(
+    () =>
+      franchiseEntries
+        .filter((entry) => entry.id !== anime?.id)
+        .filter((entry) => entry.id && entry.type === 'ANIME')
+        .sort((a, b) => {
+          const yearA = a.startDate?.year || a.seasonYear || Infinity
+          const yearB = b.startDate?.year || b.seasonYear || Infinity
 
-  // Add franchise entries to Watchlist only.
+          if (yearA !== yearB) return yearA - yearB
+
+          return a.id - b.id
+        }),
+    [franchiseEntries, anime?.id],
+  )
+
+  const relatedAnimeIds = useMemo(
+    () => relatedAnime.map((entry) => entry.id),
+    [relatedAnime],
+  )
+
+  const franchiseInfo = useMemo(
+    () => getFranchiseInfo(anime, franchiseEntries),
+    [anime, franchiseEntries],
+  )
+
+  // Check which related anime are already saved.
+  useEffect(() => {
+    let active = true
+
+    async function checkRelatedAnime() {
+      if (!user?.id || relatedAnimeIds.length === 0) {
+        return
+      }
+
+      const { data, error: lookupError } = await supabase
+        .from('anime')
+        .select('anilist_id, is_watchlist')
+        .eq('user_id', user.id)
+        .in('anilist_id', relatedAnimeIds)
+
+      if (!active) return
+
+      if (lookupError) {
+        console.error('Related Anime Check Error:', lookupError)
+        return
+      }
+
+      const saved = {}
+
+      data?.forEach((entry) => {
+        saved[entry.anilist_id] = entry.is_watchlist
+          ? 'watchlist'
+          : 'collection'
+      })
+
+      setRelatedSaved(saved)
+    }
+
+    checkRelatedAnime()
+
+    return () => {
+      active = false
+    }
+  }, [user?.id, relatedAnimeIds])
+
+  // Save only the selected anime to Watchlist.
   async function addToWatchlist() {
     if (!user) {
       setMessage('Please log in to save anime.')
@@ -399,96 +617,47 @@ function AnimeDetails() {
     setMessage('')
 
     try {
-      const franchiseEntries = await fetchFranchiseEntries(
-        anime,
-        relatedAnime,
-      )
-
-      if (franchiseEntries.length === 0) {
-        throw new Error('No anime entries were found.')
-      }
-
-      const root = franchiseEntries.reduce((lowest, entry) =>
-        entry.id < lowest.id ? entry : lowest,
-      )
-
-      const franchiseId = `anilist-${root.id}`
-      const franchiseName = getTitle(root)
-
-      const animeIds = franchiseEntries.map((entry) => entry.id)
-
-      const { data: existingEntries, error: lookupError } =
-        await supabase
-          .from('anime')
-          .select('id, anilist_id')
-          .eq('user_id', user.id)
-          .in('anilist_id', animeIds)
+      const { data: existing, error: lookupError } = await supabase
+        .from('anime')
+        .select('id')
+        .eq('user_id', user.id)
+        .eq('anilist_id', anime.id)
+        .maybeSingle()
 
       if (lookupError) throw lookupError
 
-      const existingMap = new Map(
-        (existingEntries || []).map((entry) => [
-          Number(entry.anilist_id),
-          entry,
-        ]),
-      )
+      const animeData = {
+        title: getTitle(anime),
+        image_url:
+          anime.coverImage?.large ||
+          anime.coverImage?.extraLarge ||
+          null,
+        anime_type: anime.format || 'Unknown',
+        total_episodes: anime.episodes || 0,
+        status: 'Planning',
+        is_watchlist: true,
+        ...franchiseInfo,
+      }
 
-      const rowsToInsert = []
-      const updates = []
+      if (existing) {
+        const { error: updateError } = await supabase
+          .from('anime')
+          .update(animeData)
+          .eq('id', existing.id)
+          .eq('user_id', user.id)
 
-      franchiseEntries.forEach((entry) => {
-        const relationType =
-          entry.id === root.id
-            ? 'MAIN'
-            : entry.relationType || 'RELATED'
-
-        const franchiseFields = {
-          franchise_id: franchiseId,
-          franchise_name: franchiseName,
-          relation_type: relationType,
-        }
-
-        const existing = existingMap.get(entry.id)
-
-        if (existing) {
-          // Preserve existing collection/watchlist status and progress.
-          updates.push(
-            supabase
-              .from('anime')
-              .update(franchiseFields)
-              .eq('id', existing.id)
-              .eq('user_id', user.id),
-          )
-        } else {
-          rowsToInsert.push({
-            user_id: user.id,
-            anilist_id: entry.id,
-            title: getTitle(entry),
-            image_url: entry.coverImage?.large || null,
-            anime_type: entry.format || 'Unknown',
-            total_episodes: entry.episodes || 0,
-            episodes_watched: 0,
-            status: 'Planning',
-            rating: null,
-            is_favourite: false,
-            is_watchlist: true,
-            ...franchiseFields,
-          })
-        }
-      })
-
-      const updateResults = await Promise.all(updates)
-
-      const failedUpdate = updateResults.find(
-        (result) => result.error,
-      )
-
-      if (failedUpdate) throw failedUpdate.error
-
-      if (rowsToInsert.length > 0) {
+        if (updateError) throw updateError
+      } else {
         const { error: insertError } = await supabase
           .from('anime')
-          .insert(rowsToInsert)
+          .insert({
+            user_id: user.id,
+            anilist_id: anime.id,
+            episodes_watched: 0,
+            rating: null,
+            is_favourite: false,
+            ...animeData,
+          })
 
         if (insertError) throw insertError
       }
@@ -496,9 +665,7 @@ function AnimeDetails() {
       await refreshCurrentEntry()
 
       setMessage(
-        rowsToInsert.length > 0
-          ? `${rowsToInsert.length} new anime added to your Watchlist. Existing entries and progress were preserved.`
-          : 'Franchise information updated. Your existing anime and progress were preserved.',
+        `${getTitle(anime)} was added to your Watchlist. Other franchise anime were not added.`,
       )
 
       setMessageType('success')
@@ -506,7 +673,7 @@ function AnimeDetails() {
       console.error('Add Watchlist Error:', err)
 
       setMessage(
-        err.message || 'Unable to add the franchise to Watchlist.',
+        err.message || 'Unable to add this anime to Watchlist.',
       )
       setMessageType('error')
     } finally {
@@ -539,20 +706,23 @@ function AnimeDetails() {
 
       if (lookupError) throw lookupError
 
+      const animeData = {
+        title: getTitle(anime),
+        image_url:
+          anime.coverImage?.large ||
+          anime.coverImage?.extraLarge ||
+          null,
+        anime_type: anime.format || 'Unknown',
+        total_episodes: anime.episodes || 0,
+        status,
+        is_watchlist: false,
+        ...franchiseInfo,
+      }
+
       if (existing) {
         const { error: updateError } = await supabase
           .from('anime')
-          .update({
-            status,
-            is_watchlist: false,
-            title: getTitle(anime),
-            image_url:
-              anime.coverImage?.large ||
-              anime.coverImage?.extraLarge ||
-              null,
-            anime_type: anime.format || 'Unknown',
-            total_episodes: anime.episodes || 0,
-          })
+          .update(animeData)
           .eq('id', existing.id)
           .eq('user_id', user.id)
 
@@ -563,18 +733,10 @@ function AnimeDetails() {
           .insert({
             user_id: user.id,
             anilist_id: anime.id,
-            title: getTitle(anime),
-            image_url:
-              anime.coverImage?.large ||
-              anime.coverImage?.extraLarge ||
-              null,
-            anime_type: anime.format || 'Unknown',
-            total_episodes: anime.episodes || 0,
             episodes_watched: 0,
-            status,
             rating: null,
             is_favourite: false,
-            is_watchlist: false,
+            ...animeData,
           })
 
         if (insertError) throw insertError
@@ -597,6 +759,102 @@ function AnimeDetails() {
     } finally {
       setSaving(false)
       setSavingAction('')
+    }
+  }
+
+  // Add exactly one related anime to the same list as the main anime.
+  async function addRelatedToFranchise(related, relationType) {
+    if (!user) {
+      setMessage('Please log in to add anime.')
+      setMessageType('error')
+      return
+    }
+
+    if (!currentEntry) {
+      setMessage(
+        'Add the main anime to your Collection or Watchlist first.',
+      )
+      setMessageType('error')
+      return
+    }
+
+    if (relatedSavingId !== null || saving) return
+
+    if (relatedSaved[related.id]) {
+      setMessage(`${getTitle(related)} is already saved.`)
+      setMessageType('success')
+      return
+    }
+
+    setRelatedSavingId(related.id)
+    setMessage('')
+
+    try {
+      const isWatchlist = currentEntry.is_watchlist
+
+      const animeData = {
+        title: getTitle(related),
+        image_url: related.coverImage?.large || null,
+        anime_type: related.format || 'Unknown',
+        total_episodes: related.episodes || 0,
+        status: 'Planning',
+        is_watchlist: isWatchlist,
+        franchise_id: franchiseInfo.franchise_id,
+        franchise_name: franchiseInfo.franchise_name,
+        relation_type: relationType || related.relationType || 'RELATED',
+      }
+
+      const { data: existing, error: lookupError } = await supabase
+        .from('anime')
+        .select('id')
+        .eq('user_id', user.id)
+        .eq('anilist_id', related.id)
+        .maybeSingle()
+
+      if (lookupError) throw lookupError
+
+      if (existing) {
+        const { error: updateError } = await supabase
+          .from('anime')
+          .update(animeData)
+          .eq('id', existing.id)
+          .eq('user_id', user.id)
+
+        if (updateError) throw updateError
+      } else {
+        const { error: insertError } = await supabase
+          .from('anime')
+          .insert({
+            user_id: user.id,
+            anilist_id: related.id,
+            episodes_watched: 0,
+            rating: null,
+            is_favourite: false,
+            ...animeData,
+          })
+
+        if (insertError) throw insertError
+      }
+
+      setRelatedSaved((previous) => ({
+        ...previous,
+        [related.id]: isWatchlist ? 'watchlist' : 'collection',
+      }))
+
+      setMessage(
+        `${getTitle(related)} added to ${
+          isWatchlist ? 'Watchlist' : 'My Collection'
+        } under ${franchiseInfo.franchise_name}.`,
+      )
+
+      setMessageType('success')
+    } catch (err) {
+      console.error('Add Related Anime Error:', err)
+
+      setMessage(err.message || 'Unable to add this anime.')
+      setMessageType('error')
+    } finally {
+      setRelatedSavingId(null)
     }
   }
 
@@ -749,7 +1007,7 @@ function AnimeDetails() {
               </div>
             )}
 
-            {/* Action buttons */}
+            {/* Main anime action buttons */}
             <div className="mt-5 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
 
               <button
@@ -764,7 +1022,7 @@ function AnimeDetails() {
                   <Bookmark size={15} />
                 )}
 
-                Add Franchise to Watchlist
+                Add to Watchlist
               </button>
 
               <button
@@ -837,7 +1095,7 @@ function AnimeDetails() {
                 Related Anime & Franchise
               </h2>
               <p className="mt-0.5 text-[10px] leading-5 text-gray-500">
-                Seasons, sequels, prequels and other related entries
+                Browse seasons, sequels, prequels, movies, OVAs and specials
               </p>
             </div>
           </div>
@@ -849,17 +1107,20 @@ function AnimeDetails() {
 
         {relatedAnime.length > 0 ? (
           <div className="grid grid-cols-2 gap-3 p-3 sm:grid-cols-3 sm:p-4 md:grid-cols-4 lg:grid-cols-5">
-            {relatedAnime.map((edge) => {
-              const related = edge.node
+            {relatedAnime.map((related) => {
+              const savedList = relatedSaved[related.id]
+              const isSaving = relatedSavingId === related.id
 
               return (
-                <button
-                  type="button"
+                <div
                   key={related.id}
-                  onClick={() => navigate(`/anime/${related.id}`)}
-                  className="group min-w-0 overflow-hidden rounded-xl border border-white/8 bg-white/3 text-left transition hover:-translate-y-1 hover:border-red-500/30 hover:bg-red-500/5"
+                  className="group min-w-0 overflow-hidden rounded-xl border border-white/8 bg-white/3 transition hover:border-red-500/30"
                 >
-                  <div className="relative overflow-hidden bg-[#17181e]">
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/anime/${related.id}`)}
+                    className="relative block w-full overflow-hidden bg-[#17181e] text-left"
+                  >
                     {related.coverImage?.large ? (
                       <img
                         src={related.coverImage.large}
@@ -875,28 +1136,91 @@ function AnimeDetails() {
 
                     <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/90 to-transparent p-2 pt-7">
                       <span className="inline-block rounded-md border border-red-400/20 bg-black/50 px-2 py-1 text-[9px] font-semibold text-red-300">
-                        {formatRelation(edge.relationType)}
+                        {formatRelation(related.relationType)}
                       </span>
                     </div>
 
                     <div className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white opacity-0 backdrop-blur transition group-hover:opacity-100">
                       <ExternalLink size={13} />
                     </div>
-                  </div>
+                  </button>
 
                   <div className="p-2.5">
-                    <h3 className="line-clamp-2 text-xs font-semibold leading-5 text-gray-200 transition group-hover:text-red-400">
-                      {getTitle(related)}
-                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/anime/${related.id}`)}
+                      className="w-full text-left"
+                    >
+                      <h3 className="line-clamp-2 text-xs font-semibold leading-5 text-gray-200 transition group-hover:text-red-400">
+                        {getTitle(related)}
+                      </h3>
 
-                    <p className="mt-1 text-[10px] text-gray-500">
-                      {related.seasonYear || 'Anime'}
-                      {related.format ? ` • ${related.format}` : ''}
-                    </p>
+                      <p className="mt-1 text-[10px] text-gray-500">
+                        {related.seasonYear || related.startDate?.year || 'Anime'}
+                        {related.format ? ` • ${related.format}` : ''}
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        addRelatedToFranchise(
+                          related,
+                          related.relationType,
+                        )
+                      }
+                      disabled={
+                        !currentEntry ||
+                        checkingEntry ||
+                        saving ||
+                        relatedSavingId !== null ||
+                        Boolean(savedList)
+                      }
+                      className={`mt-3 flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[10px] font-bold transition disabled:cursor-not-allowed ${
+                        savedList
+                          ? 'border border-green-500/20 bg-green-500/10 text-green-400'
+                          : !currentEntry
+                            ? 'border border-white/8 bg-white/5 text-gray-500'
+                            : 'border border-red-500/25 bg-red-500/10 text-red-300 hover:bg-red-500/20'
+                      }`}
+                    >
+                      {isSaving ? (
+                        <>
+                          <Loader2
+                            size={12}
+                            className="animate-spin"
+                          />
+                          Adding...
+                        </>
+                      ) : savedList ? (
+                        <>
+                          <Check size={12} />
+                          Added
+                        </>
+                      ) : (
+                        <>
+                          <Bookmark size={12} />
+                          Add to This Franchise
+                        </>
+                      )}
+                    </button>
+
+                    {savedList && (
+                      <p className="mt-1.5 text-center text-[9px] text-gray-500">
+                        In {savedList === 'watchlist' ? 'Watchlist' : 'Collection'}
+                      </p>
+                    )}
                   </div>
-                </button>
+                </div>
               )
             })}
+          </div>
+        ) : franchiseLoading ? (
+          <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
+            <Loader2 size={27} className="animate-spin text-red-400" />
+            <p className="mt-3 text-xs text-gray-400">
+              Finding franchise entries...
+            </p>
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center px-4 py-10 text-center">

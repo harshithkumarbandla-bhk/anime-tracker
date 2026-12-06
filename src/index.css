@@ -288,3 +288,34 @@ html[data-theme="red"] .watchlist-page .watchlist-entry {
     transform: scale(1) translateY(0);
   }
 }
+
+/* =========================================
+   DASHBOARD MOBILE SCROLLING
+========================================= */
+
+.dashboard-page {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.dashboard-page img {
+  -webkit-user-drag: none;
+}
+
+.dashboard-page a,
+.dashboard-page button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dashboard-page button {
+  touch-action: manipulation;
+}
+
+/* Prevent horizontal overflow on mobile */
+@media (max-width: 639px) {
+  .dashboard-page {
+    width: 100%;
+    overflow-x: clip;
+  }
+}

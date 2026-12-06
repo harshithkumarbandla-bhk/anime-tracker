@@ -82,9 +82,15 @@ function Completed() {
     const groups = {}
 
     animeList.forEach((anime) => {
+      const normalizedName = anime.franchise_name
+        ?.trim()
+        .toLowerCase()
+
       const key = anime.franchise_id
         ? `franchise-${anime.franchise_id}`
-        : `individual-${anime.id}`
+        : normalizedName
+          ? `franchise-name-${normalizedName}`
+          : `individual-${anime.id}`
 
       if (!groups[key]) {
         groups[key] = {
