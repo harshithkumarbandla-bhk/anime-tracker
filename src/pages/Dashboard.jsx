@@ -73,7 +73,7 @@ function AnimeCard({ anime, rank }) {
   return (
     <div className="group min-w-0">
       <NavLink to={`/anime/${anime.id}`} className="block">
-        <div className="relative overflow-hidden rounded-lg border border-white/[0.07] bg-[#171820]">
+        <div className="relative overflow-hidden rounded-xl border border-white/[0.07] bg-[#171820]">
           {image ? (
             <img
               src={image}
@@ -94,13 +94,13 @@ function AnimeCard({ anime, rank }) {
           )}
 
           {anime.averageScore > 0 && (
-            <div className="absolute bottom-2 right-2 flex items-center gap-1 rounded-md bg-black/80 px-2 py-1 text-[11px] font-semibold text-yellow-400 backdrop-blur">
+            <div className="absolute bottom-2 right-2 flex items-center gap-1 rounded-md bg-black/85 px-2 py-1 text-[11px] font-semibold text-yellow-400 backdrop-blur">
               <Star size={11} fill="currentColor" />
               {(anime.averageScore / 10).toFixed(1)}
             </div>
           )}
 
-          <div className="absolute inset-0 flex items-end bg-linear-to-t from-black/90 via-black/20 to-transparent p-2 opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+          <div className="absolute inset-0 hidden items-end bg-linear-to-t from-black/90 via-black/20 to-transparent p-2 opacity-0 transition-opacity duration-300 group-hover:opacity-100 sm:flex">
             <span className="flex w-full items-center justify-center gap-1.5 rounded-md bg-[#e50914] py-2 text-[11px] font-semibold text-white">
               <Play size={12} fill="currentColor" />
               View Details
@@ -108,7 +108,7 @@ function AnimeCard({ anime, rank }) {
           </div>
         </div>
 
-        <h3 className="mt-2 truncate text-xs font-semibold text-gray-200 transition-colors group-hover:text-[#ff454e] sm:text-sm">
+        <h3 className="mt-2 line-clamp-2 min-h-9 text-xs font-semibold leading-4 text-gray-200 transition-colors group-hover:text-[#ff454e] sm:text-sm sm:leading-5">
           {getTitle(anime)}
         </h3>
 
@@ -121,22 +121,23 @@ function AnimeCard({ anime, rank }) {
   )
 }
 
+
 function AnimeSection({ title, subtitle, icon: Icon, animeList }) {
   if (!animeList?.length) return null
 
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-red-500/15 bg-red-500/10">
             <Icon size={18} className="text-[#ff454e]" />
           </div>
 
           <div className="min-w-0">
-            <h2 className="text-base font-bold text-white sm:text-lg">
+            <h2 className="text-sm font-bold text-white sm:text-lg">
               {title}
             </h2>
-            <p className="mt-0.5 truncate text-[10px] text-gray-500 sm:text-xs">
+            <p className="mt-0.5 text-[10px] text-gray-500 sm:text-xs">
               {subtitle}
             </p>
           </div>
@@ -144,24 +145,29 @@ function AnimeSection({ title, subtitle, icon: Icon, animeList }) {
 
         <NavLink
           to="/explore"
-          className="shrink-0 text-[11px] font-semibold text-[#ff454e] transition hover:text-red-300 sm:text-xs"
+          className="shrink-0 text-[10px] font-semibold text-[#ff454e] transition hover:text-red-300 sm:text-xs"
         >
           Explore More →
         </NavLink>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-        {animeList.slice(0, 12).map((anime, index) => (
-          <AnimeCard
+      <div className="flex gap-3 overflow-x-auto overflow-y-hidden pb-3 snap-x snap-mandatory touch-pan-x overscroll-x-contain scrollbar-hide sm:gap-4">
+        {animeList.slice(0, 15).map((anime, index) => (
+          <div
             key={anime.id}
-            anime={anime}
-            rank={index + 1}
-          />
+            className="w-[42%] min-w-[42%] snap-start sm:w-[30%] sm:min-w-[30%] md:w-[23%] md:min-w-[23%] lg:w-[18%] lg:min-w-[18%] xl:w-[15%] xl:min-w-[15%]"
+          >
+            <AnimeCard
+              anime={anime}
+              rank={index + 1}
+            />
+          </div>
         ))}
       </div>
     </section>
   )
 }
+
 
 function Dashboard() {
   const [trending, setTrending] = useState([])
@@ -205,13 +211,9 @@ function Dashboard() {
 
         if (!isMounted) return
 
-        const trendingData = result.data.trending?.media || []
-        const popularData = result.data.popular?.media || []
-        const topRatedData = result.data.topRated?.media || []
-
-        setTrending(trendingData)
-        setPopular(popularData)
-        setTopRated(topRatedData)
+        setTrending(result.data.trending?.media || [])
+        setPopular(result.data.popular?.media || [])
+        setTopRated(result.data.topRated?.media || [])
         setFeaturedIndex(0)
         setError('')
       } catch (err) {
@@ -289,9 +291,7 @@ function Dashboard() {
           Unable to load anime
         </h2>
 
-        <p className="max-w-md text-xs text-gray-400">
-          {error}
-        </p>
+        <p className="max-w-md text-xs text-gray-400">{error}</p>
 
         <button
           type="button"
@@ -305,10 +305,12 @@ function Dashboard() {
   }
 
   return (
-    <div className="space-y-10 pb-10">
-      {/* Featured anime banner */}
+    <div className="space-y-8 pb-10 sm:space-y-10">
+
+      {/* FEATURED ANIME BANNER */}
       {featured && (
-        <section className="relative -mx-4 -mt-4 min-h-107.5 overflow-hidden bg-[#101116] sm:-mx-5 sm:-mt-5 md:-mx-7 md:-mt-7 lg:-mx-8 lg:-mt-8 md:min-h-130">
+        <section className="relative -mx-3 -mt-3 min-h-122.5 overflow-hidden bg-[#101116] sm:-mx-5 sm:-mt-5 md:-mx-7 md:-mt-7 lg:-mx-8 lg:-mt-8 md:min-h-130">
+
           <img
             key={featured.id}
             src={
@@ -320,32 +322,27 @@ function Dashboard() {
             className="absolute inset-0 h-full w-full object-cover object-center"
           />
 
-          {/* Linear gradient overlays */}
-          <div className="absolute inset-0 bg-linear-to-r from-[#08090d] via-[#08090d]/85 to-transparent" />
-          <div className="absolute inset-0 bg-linear-to-t from-[#08090d] via-transparent to-black/10" />
-          <div className="absolute inset-0 bg-linear-to-b from-black/25 to-transparent" />
+          <div className="absolute inset-0 bg-linear-to-t from-[#08090d] via-[#08090d]/75 to-black/20 sm:bg-linear-to-r sm:from-[#08090d] sm:via-[#08090d]/85 sm:to-transparent" />
+
+          <div className="absolute inset-0 bg-linear-to-b from-black/20 to-transparent" />
 
           <div
             key={`content-${featured.id}`}
-            className="relative flex min-h-107.5 max-w-3xl flex-col justify-end p-6 pb-20 sm:p-8 sm:pb-24 md:min-h-130 md:p-12 md:pb-24"
+            className="relative flex min-h-122.5 max-w-3xl flex-col justify-end px-4 pb-24 pt-24 sm:min-h-130 sm:p-8 sm:pb-24 md:p-12"
           >
-            <div className="mb-4 flex w-fit items-center gap-2 rounded-full border border-red-500/30 bg-red-500/15 px-3 py-1.5 text-[10px] font-bold tracking-wide text-red-300 backdrop-blur">
+            <div className="mb-3 flex w-fit items-center gap-2 rounded-full border border-red-500/30 bg-red-500/15 px-3 py-1.5 text-[10px] font-bold tracking-wide text-red-300 backdrop-blur">
               <Flame size={13} />
               TOP TRENDING #{featuredIndex + 1}
             </div>
 
-            <h1 className="max-w-2xl text-3xl font-black leading-tight text-white drop-shadow-lg sm:text-4xl md:text-5xl lg:text-6xl">
+            <h1 className="max-w-2xl text-2xl font-black leading-tight text-white drop-shadow-lg sm:text-4xl md:text-5xl lg:text-6xl">
               {getTitle(featured)}
             </h1>
 
-            <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-gray-300 sm:text-sm">
-              {featured.seasonYear && (
-                <span>{featured.seasonYear}</span>
-              )}
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-[10px] text-gray-300 sm:mt-4 sm:gap-3 sm:text-sm">
+              {featured.seasonYear && <span>{featured.seasonYear}</span>}
 
-              {featured.format && (
-                <span>• {featured.format}</span>
-              )}
+              {featured.format && <span>• {featured.format}</span>}
 
               {featured.episodes && (
                 <span>• {featured.episodes} Episodes</span>
@@ -353,21 +350,21 @@ function Dashboard() {
 
               {featured.averageScore > 0 && (
                 <span className="flex items-center gap-1 font-semibold text-yellow-400">
-                  <Star size={14} fill="currentColor" />
+                  <Star size={13} fill="currentColor" />
                   {(featured.averageScore / 10).toFixed(1)}
                 </span>
               )}
             </div>
 
-            <p className="mt-5 line-clamp-3 max-w-xl text-xs leading-6 text-gray-300 sm:text-sm">
+            <p className="mt-3 line-clamp-4 max-w-xl text-xs leading-5 text-gray-300 sm:mt-5 sm:line-clamp-3 sm:text-sm sm:leading-6">
               {featured.description ||
                 'Discover this popular anime and explore more details.'}
             </p>
 
-            <div className="mt-6 flex flex-wrap gap-2.5">
+            <div className="mt-5 flex flex-wrap gap-2 sm:mt-6 sm:gap-2.5">
               <NavLink
                 to={`/anime/${featured.id}`}
-                className="flex items-center gap-2 rounded-lg bg-[#e50914] px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-red-950/30 transition hover:bg-red-600"
+                className="flex items-center gap-2 rounded-lg bg-[#e50914] px-4 py-3 text-xs font-bold text-white shadow-lg shadow-red-950/30 transition hover:bg-red-600 sm:px-5"
               >
                 <Play size={15} fill="currentColor" />
                 View Anime
@@ -375,7 +372,7 @@ function Dashboard() {
 
               <NavLink
                 to="/collection"
-                className="flex items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur transition hover:border-red-500/40 hover:bg-red-500/15"
+                className="flex items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-3 py-3 text-xs font-semibold text-white backdrop-blur transition hover:border-red-500/40 hover:bg-red-500/15 sm:px-4"
               >
                 <Plus size={15} />
                 My Collection
@@ -383,13 +380,13 @@ function Dashboard() {
             </div>
           </div>
 
-          {/* Carousel controls */}
+          {/* CAROUSEL CONTROLS */}
           {featuredAnime.length > 1 && (
-            <div className="absolute bottom-5 right-5 z-20 flex items-center gap-2 sm:right-8 md:right-12">
+            <div className="absolute bottom-5 right-4 z-20 flex items-center gap-2 sm:right-8 md:right-12">
               <button
                 type="button"
                 onClick={showPreviousAnime}
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white backdrop-blur transition hover:border-red-500 hover:bg-[#e50914]"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white backdrop-blur transition hover:border-red-500 hover:bg-[#e50914]"
                 aria-label="Previous anime"
               >
                 <ChevronLeft size={17} />
@@ -414,7 +411,7 @@ function Dashboard() {
               <button
                 type="button"
                 onClick={showNextAnime}
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white backdrop-blur transition hover:border-red-500 hover:bg-[#e50914]"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white backdrop-blur transition hover:border-red-500 hover:bg-[#e50914]"
                 aria-label="Next anime"
               >
                 <ChevronRight size={17} />
@@ -424,32 +421,32 @@ function Dashboard() {
         </section>
       )}
 
-      {/* Discover heading */}
-      <section className="flex flex-wrap items-center justify-between gap-4">
-        <div>
+      {/* DISCOVER HEADING */}
+      <section className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+        <div className="min-w-0">
           <p className="text-[10px] font-bold tracking-[0.2em] text-[#ff454e] sm:text-xs">
             YOUR ANIME DESTINATION
           </p>
 
-          <h2 className="mt-2 text-xl font-bold text-white sm:text-2xl md:text-3xl">
+          <h2 className="mt-2 text-xl font-bold leading-tight text-white sm:text-2xl md:text-3xl">
             Discover your next favourite.
           </h2>
 
-          <p className="mt-2 text-xs text-gray-500 sm:text-sm">
+          <p className="mt-2 text-xs leading-5 text-gray-500 sm:text-sm">
             Explore trending stories, legendary adventures and new worlds.
           </p>
         </div>
 
         <NavLink
           to="/explore"
-          className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-2.5 text-xs font-semibold text-gray-200 transition hover:border-red-500/40 hover:bg-red-500/10"
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-3 text-xs font-semibold text-gray-200 transition hover:border-red-500/40 hover:bg-red-500/10 sm:w-auto sm:py-2.5"
         >
           <Compass size={15} className="text-[#ff454e]" />
           Search Anime
         </NavLink>
       </section>
 
-      {/* Anime categories */}
+      {/* ANIME RECOMMENDATIONS */}
       <AnimeSection
         title="Trending Anime"
         subtitle="What everyone is watching right now"
@@ -471,8 +468,8 @@ function Dashboard() {
         animeList={topRated}
       />
 
-      {/* Explore banner */}
-      <section className="overflow-hidden rounded-xl border border-red-500/20 bg-linear-to-r from-[#300609] via-[#19090d] to-[#101116] p-6 sm:p-8 md:p-10">
+      {/* EXPLORE BANNER */}
+      <section className="overflow-hidden rounded-xl border border-red-500/20 bg-linear-to-r from-[#300609] via-[#19090d] to-[#101116] p-5 sm:p-8 md:p-10">
         <div className="max-w-2xl">
           <p className="text-[10px] font-bold tracking-[0.2em] text-red-300 sm:text-xs">
             FIND YOUR NEXT ADVENTURE
@@ -488,7 +485,7 @@ function Dashboard() {
 
           <NavLink
             to="/explore"
-            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#e50914] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-red-600"
+            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#e50914] px-4 py-3 text-xs font-semibold text-white transition hover:bg-red-600"
           >
             <Compass size={15} />
             Discover Anime

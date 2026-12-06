@@ -48,6 +48,9 @@ function MyCollection() {
   const [error, setError] = useState('')
 
   const [deletingId, setDeletingId] = useState(null)
+  const [deletingFranchiseId, setDeletingFranchiseId] = useState(null)
+  const [deleteConfirmation, setDeleteConfirmation] = useState(null)
+
   const [updatingId, setUpdatingId] = useState(null)
   const [statusUpdatingId, setStatusUpdatingId] = useState(null)
   const [ratingUpdatingId, setRatingUpdatingId] = useState(null)
@@ -56,7 +59,7 @@ function MyCollection() {
   const [episodeDrafts, setEpisodeDrafts] = useState({})
   const [expandedFranchises, setExpandedFranchises] = useState({})
 
-  // Load collection.
+  // Load only Collection anime, excluding Watchlist entries.
   useEffect(() => {
     let isActive = true
 
@@ -75,6 +78,7 @@ function MyCollection() {
         .from('anime')
         .select('*')
         .eq('user_id', user.id)
+        .eq('is_watchlist', false)
         .order('created_at', { ascending: false })
 
       if (!isActive) return
@@ -119,6 +123,7 @@ function MyCollection() {
       .update({ episodes_watched: watched })
       .eq('id', anime.id)
       .eq('user_id', user.id)
+      .eq('is_watchlist', false)
 
     if (updateError) {
       setError(updateError.message)
@@ -156,6 +161,7 @@ function MyCollection() {
       .update(updates)
       .eq('id', anime.id)
       .eq('user_id', user.id)
+      .eq('is_watchlist', false)
 
     if (updateError) {
       setError(updateError.message)
@@ -194,6 +200,7 @@ function MyCollection() {
       .update({ rating: newRating })
       .eq('id', animeId)
       .eq('user_id', user.id)
+      .eq('is_watchlist', false)
 
     if (updateError) {
       setError(updateError.message)
@@ -223,6 +230,7 @@ function MyCollection() {
       .update({ is_favourite: newValue })
       .eq('id', anime.id)
       .eq('user_id', user.id)
+      .eq('is_watchlist', false)
 
     if (updateError) {
       setError(updateError.message)
@@ -239,33 +247,111 @@ function MyCollection() {
     setFavouriteUpdatingId(null)
   }
 
-  // Delete anime.
-  async function deleteAnime(animeId) {
-    if (!user?.id) return
+  // Open confirmation popup for one anime.
+  function deleteAnime(anime) {
+    setDeleteConfirmation({
+      type: 'anime',
+      anime,
+      title: 'Remove Anime?',
+      message: `Are you sure you want to remove "${anime.title}" from your Collection?`,
+    })
+  }
 
-    const confirmed = window.confirm(
-      'Are you sure you want to remove this anime?',
-    )
+  // Open confirmation popup for an entire franchise.
+  function deleteFranchise(franchise) {
+    if (!franchise?.anime?.length) return
 
-    if (!confirmed) return
+    const firstAnime = franchise.anime[0]
+    const franchiseId = firstAnime.franchise_id
 
-    setDeletingId(animeId)
+    const allFranchiseAnime = franchiseId
+      ? animeList.filter(
+          (anime) => anime.franchise_id === franchiseId,
+        )
+      : [firstAnime]
 
-    const { error: deleteError } = await supabase
-      .from('anime')
-      .delete()
-      .eq('id', animeId)
-      .eq('user_id', user.id)
+    setDeleteConfirmation({
+      type: 'franchise',
+      franchise,
+      anime: firstAnime,
+      franchiseId,
+      count: allFranchiseAnime.length,
+      title: 'Remove Entire Franchise?',
+      message: `This will remove all ${allFranchiseAnime.length} anime from "${franchise.name}" in your Collection. Watchlist entries will not be removed.`,
+    })
+  }
 
-    if (deleteError) {
-      setError(deleteError.message)
-    } else {
-      setAnimeList((current) =>
-        current.filter((item) => item.id !== animeId),
-      )
+  // Perform deletion after confirmation.
+  async function confirmDelete() {
+    if (!user?.id || !deleteConfirmation) return
+
+    const confirmation = deleteConfirmation
+    setError('')
+
+    if (confirmation.type === 'anime') {
+      const animeId = confirmation.anime.id
+
+      setDeletingId(animeId)
+
+      const { error: deleteError } = await supabase
+        .from('anime')
+        .delete()
+        .eq('id', animeId)
+        .eq('user_id', user.id)
+        .eq('is_watchlist', false)
+
+      if (deleteError) {
+        setError(deleteError.message)
+      } else {
+        setAnimeList((current) =>
+          current.filter((item) => item.id !== animeId),
+        )
+      }
+
+      setDeletingId(null)
     }
 
-    setDeletingId(null)
+    if (confirmation.type === 'franchise') {
+      const { franchise, franchiseId, anime } = confirmation
+
+      setDeletingFranchiseId(franchise.id)
+
+      let deleteQuery = supabase
+        .from('anime')
+        .delete()
+        .eq('user_id', user.id)
+        .eq('is_watchlist', false)
+
+      if (franchiseId) {
+        deleteQuery = deleteQuery.eq('franchise_id', franchiseId)
+      } else {
+        deleteQuery = deleteQuery.eq('id', anime.id)
+      }
+
+      const { error: deleteError } = await deleteQuery
+
+      if (deleteError) {
+        setError(deleteError.message)
+      } else {
+        setAnimeList((current) =>
+          current.filter((item) =>
+            franchiseId
+              ? item.franchise_id !== franchiseId
+              : item.id !== anime.id,
+          ),
+        )
+
+        setExpandedFranchises((current) => {
+          const next = { ...current }
+          delete next[franchise.id]
+          return next
+        })
+      }
+
+      setDeletingFranchiseId(null)
+    }
+
+    setDeleteConfirmation(null)
   }
 
   function getProgress(anime) {
@@ -441,7 +527,7 @@ function MyCollection() {
             </h3>
 
             <button
-              onClick={() => deleteAnime(anime.id)}
+              onClick={() => deleteAnime(anime)}
               disabled={deletingId === anime.id}
               title="Remove anime"
               className="shrink-0 rounded-md p-1 text-gray-500 transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
@@ -752,7 +838,7 @@ function MyCollection() {
         </div>
       )}
 
-      {/* Loading */}
+      {/* Loading and collection content */}
       {loading ? (
         <div className="flex min-h-64 items-center justify-center gap-3 text-gray-400">
           <Loader2 size={20} className="animate-spin text-red-400" />
@@ -947,9 +1033,26 @@ function MyCollection() {
                     {/* Expanded anime entries */}
                     {isExpanded && (
                       <div className="border-t border-white/8 bg-black/15 p-4">
-                        <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-gray-500">
-                          <Clapperboard size={13} />
-                          Anime in this franchise
+                        {/* Franchise actions */}
+                        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                            <Clapperboard size={13} />
+                            Anime in this franchise
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => deleteFranchise(franchise)}
+                            disabled={deletingFranchiseId === franchise.id}
+                            className="inline-flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-[10px] font-semibold text-red-400 transition hover:bg-red-500/20 disabled:opacity-50"
+                          >
+                            {deletingFranchiseId === franchise.id ? (
+                              <Loader2 size={12} className="animate-spin" />
+                            ) : (
+                              <Trash2 size={12} />
+                            )}
+                            Remove All
+                          </button>
                         </div>
 
                         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
@@ -993,9 +1096,12 @@ function MyCollection() {
 
                                   <button
                                     type="button"
-                                    onClick={() => deleteAnime(anime.id)}
-                                    disabled={deletingId === anime.id}
-                                    title="Remove anime"
+                                    onClick={() => deleteAnime(anime)}
+                                    disabled={
+                                      deletingId === anime.id ||
+                                      deletingFranchiseId === franchise.id
+                                    }
+                                    title="Remove this anime only"
                                     className="rounded p-1 text-gray-500 transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
                                   >
                                     {deletingId === anime.id ? (
@@ -1051,6 +1157,84 @@ function MyCollection() {
             </div>
           )}
         </>
+      )}
+
+      {/* Animated Delete Confirmation Popup */}
+      {deleteConfirmation && (
+        <div
+          className="fixed inset-0 z-100 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={() => {
+            if (!deletingId && !deletingFranchiseId) {
+              setDeleteConfirmation(null)
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-dialog-title"
+            className="w-full max-w-sm animate-[deletePopup_0.25s_ease-out] overflow-hidden rounded-2xl border border-red-500/20 bg-[#171717] shadow-2xl shadow-black/60"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex justify-end p-3 pb-0">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmation(null)}
+                disabled={deletingId !== null || deletingFranchiseId !== null}
+                className="rounded-lg p-2 text-gray-500 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                aria-label="Close confirmation"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="px-6 pb-6 text-center">
+              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-red-500/20 bg-red-500/10">
+                <Trash2 size={27} className="text-red-400" />
+              </div>
+
+              <h2
+                id="delete-dialog-title"
+                className="text-lg font-bold text-white"
+              >
+                {deleteConfirmation.title}
+              </h2>
+
+              <p className="mt-2 text-sm leading-6 text-gray-400">
+                {deleteConfirmation.message}
+              </p>
+
+              <p className="mt-3 text-[11px] text-red-400">
+                This action cannot be undone.
+              </p>
+
+              <div className="mt-6 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setDeleteConfirmation(null)}
+                  disabled={deletingId !== null || deletingFranchiseId !== null}
+                  className="flex-1 rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-gray-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="button"
+                  onClick={confirmDelete}
+                  disabled={deletingId !== null || deletingFranchiseId !== null}
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {deletingId !== null || deletingFranchiseId !== null ? (
+                    <Loader2 size={15} className="animate-spin" />
+                  ) : (
+                    <Trash2 size={15} />
+                  )}
+                  Delete
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

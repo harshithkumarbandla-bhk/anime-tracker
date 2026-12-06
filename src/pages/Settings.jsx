@@ -360,38 +360,39 @@ function SettingsPage() {
   ]
 
   const sections = [
-    { id: 'profile', label: 'My Profile', icon: User },
+    { id: 'profile', label: 'Profile', icon: User },
     { id: 'security', label: 'Security', icon: Shield },
     { id: 'appearance', label: 'Appearance', icon: Palette },
     { id: 'account', label: 'Account', icon: Settings },
   ]
 
   const inputClass =
-    'w-full rounded-xl border border-white/10 bg-[#080a10] px-4 py-3.5 text-sm text-white outline-none transition placeholder:text-gray-600 hover:border-white/20 focus:border-red-500/60 focus:ring-4 focus:ring-red-500/10'
+    'w-full min-w-0 rounded-xl border border-white/10 bg-[#080a10] px-4 py-3.5 text-sm text-white outline-none transition placeholder:text-gray-600 hover:border-white/20 focus:border-red-500/60 focus:ring-4 focus:ring-red-500/10'
 
   const labelClass =
     'mb-2.5 block text-[11px] font-bold uppercase tracking-[0.13em] text-gray-400'
 
   const primaryButton =
-    'inline-flex items-center justify-center gap-2 rounded-xl bg-linear-to-r from-red-600 to-red-700 px-5 py-3 text-xs font-bold text-white shadow-lg shadow-red-950/30 transition hover:from-red-500 hover:to-red-600 disabled:cursor-not-allowed disabled:opacity-50'
+    'inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-linear-to-r from-red-600 to-red-700 px-5 py-3.5 text-xs font-bold text-white shadow-lg shadow-red-950/30 transition hover:from-red-500 hover:to-red-600 disabled:cursor-not-allowed disabled:opacity-50'
 
   const secondaryButton =
-    'inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-5 py-3 text-xs font-bold text-gray-200 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-white disabled:opacity-50'
+    'inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-5 py-3.5 text-xs font-bold text-gray-200 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-white disabled:opacity-50'
 
   const cardClass =
-    'scroll-mt-6 rounded-2xl border border-white/[0.08] bg-[#0d0f17] shadow-xl shadow-black/10'
+    'scroll-mt-5 sm:scroll-mt-6 rounded-2xl border border-white/[0.08] bg-[#0d0f17] shadow-xl shadow-black/10'
 
   return (
-    <div className="mx-auto max-w-7xl space-y-7 pb-14">
-      <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0d0f17] p-6 sm:p-9">
+    <div className="mx-auto w-full max-w-7xl space-y-5 overflow-x-hidden px-3 pb-28 sm:space-y-7 sm:px-0 sm:pb-14">
+      {/* Header */}
+      <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#0d0f17] p-4 sm:rounded-3xl sm:p-9">
         <div className="pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full bg-red-600/10 blur-[100px]" />
         <div className="pointer-events-none absolute -bottom-32 left-1/3 h-64 w-64 rounded-full bg-red-900/10 blur-[90px]" />
 
-        <div className="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
-          <div>
+        <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center sm:gap-6">
+          <div className="min-w-0">
             <div className="mb-3 flex items-center gap-2 text-red-400">
               <Sparkles size={14} />
-              <span className="text-[10px] font-bold uppercase tracking-[0.25em]">
+              <span className="text-[10px] font-bold uppercase tracking-[0.2em] sm:tracking-[0.25em]">
                 Personal Control Center
               </span>
             </div>
@@ -400,13 +401,13 @@ function SettingsPage() {
               Settings<span className="text-red-500">.</span>
             </h1>
 
-            <p className="mt-2 max-w-lg text-sm leading-6 text-gray-400">
+            <p className="mt-2 max-w-lg text-xs leading-6 text-gray-400 sm:text-sm">
               Manage your account, protect your privacy and customize your
               Anime Tracker experience.
             </p>
           </div>
 
-          <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-black/20 p-4">
+          <div className="flex min-w-0 items-center gap-3 rounded-xl border border-white/10 bg-black/20 p-3 sm:rounded-2xl sm:p-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-linear-to-br from-red-600 to-red-900 text-lg font-black text-white">
               {avatarUrl ? (
                 <img
@@ -424,7 +425,7 @@ function SettingsPage() {
                 {currentName}
               </p>
 
-              <p className="max-w-40 truncate text-xs text-gray-500">
+              <p className="max-w-48 truncate text-xs text-gray-500">
                 {user?.email}
               </p>
 
@@ -437,50 +438,52 @@ function SettingsPage() {
         </div>
       </div>
 
+      {/* Success message */}
       {message && (
         <div
           role="status"
-          className="flex items-center gap-3 rounded-xl border border-green-500/20 bg-green-500/8 p-4 text-sm text-green-400"
+          className="flex items-start gap-3 rounded-xl border border-green-500/20 bg-green-500/8 p-3 text-xs text-green-400 sm:p-4 sm:text-sm"
         >
-          <CheckCircle2 size={19} className="shrink-0" />
-          <span className="flex-1">{message}</span>
+          <CheckCircle2 size={19} className="mt-0.5 shrink-0" />
+          <span className="min-w-0 flex-1">{message}</span>
 
           <button
             type="button"
             onClick={() => setMessage('')}
             aria-label="Dismiss message"
+            className="shrink-0"
           >
             <X size={16} />
           </button>
         </div>
       )}
 
+      {/* Error message */}
       {error && (
         <div
           role="alert"
-          className="flex items-center gap-3 rounded-xl border border-red-500/20 bg-red-500/8 p-4 text-sm text-red-400"
+          className="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/8 p-3 text-xs text-red-400 sm:p-4 sm:text-sm"
         >
-          <AlertCircle size={19} className="shrink-0" />
-          <span className="flex-1">{error}</span>
+          <AlertCircle size={19} className="mt-0.5 shrink-0" />
+          <span className="min-w-0 flex-1">{error}</span>
 
           <button
             type="button"
             onClick={() => setError('')}
             aria-label="Dismiss error"
+            className="shrink-0"
           >
             <X size={16} />
           </button>
         </div>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[245px_minmax(0,1fr)]">
-        <aside className="space-y-4 lg:sticky lg:top-6">
-          <div className="rounded-2xl border border-white/8 bg-[#0d0f17] p-3">
-            <p className="px-3 pb-3 pt-2 text-[10px] font-bold uppercase tracking-[0.18em] text-gray-600">
-              General Settings
-            </p>
-
-            <nav className="space-y-1">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[245px_minmax(0,1fr)]">
+        {/* Navigation */}
+        <aside className="min-w-0 lg:sticky lg:top-6">
+          {/* Mobile navigation */}
+          <div className="overflow-x-auto rounded-xl border border-white/10 bg-[#0d0f17] p-2 lg:hidden">
+            <nav className="flex min-w-max gap-2">
               {sections.map((section) => {
                 const Icon = section.icon
                 const active = activeSection === section.id
@@ -490,53 +493,90 @@ function SettingsPage() {
                     key={section.id}
                     type="button"
                     onClick={() => navigateToSection(section.id)}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-xs font-semibold transition ${
+                    className={`flex items-center gap-2 rounded-lg px-3 py-3 text-xs font-semibold transition ${
                       active
                         ? 'border border-red-500/20 bg-red-500/10 text-white'
-                        : 'border border-transparent text-gray-400 hover:bg-white/4 hover:text-white'
+                        : 'border border-transparent text-gray-400'
                     }`}
                   >
                     <Icon
-                      size={17}
+                      size={15}
                       className={active ? 'text-red-400' : 'text-gray-500'}
                     />
-
-                    <span className="flex-1">{section.label}</span>
-
-                    {active && (
-                      <ChevronRight size={15} className="text-red-400" />
-                    )}
+                    {section.label}
                   </button>
                 )
               })}
             </nav>
           </div>
 
-          <div className="rounded-2xl border border-red-500/15 bg-linear-to-br from-red-950/30 to-[#0d0f17] p-4">
-            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-red-500/20 bg-red-500/10 text-red-400">
-              <ShieldCheck size={20} />
+          {/* Desktop sidebar */}
+          <div className="hidden space-y-4 lg:block">
+            <div className="rounded-2xl border border-white/8 bg-[#0d0f17] p-3">
+              <p className="px-3 pb-3 pt-2 text-[10px] font-bold uppercase tracking-[0.18em] text-gray-600">
+                General Settings
+              </p>
+
+              <nav className="space-y-1">
+                {sections.map((section) => {
+                  const Icon = section.icon
+                  const active = activeSection === section.id
+
+                  return (
+                    <button
+                      key={section.id}
+                      type="button"
+                      onClick={() => navigateToSection(section.id)}
+                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-xs font-semibold transition ${
+                        active
+                          ? 'border border-red-500/20 bg-red-500/10 text-white'
+                          : 'border border-transparent text-gray-400 hover:bg-white/4 hover:text-white'
+                      }`}
+                    >
+                      <Icon
+                        size={17}
+                        className={active ? 'text-red-400' : 'text-gray-500'}
+                      />
+
+                      <span className="flex-1">{section.label}</span>
+
+                      {active && (
+                        <ChevronRight size={15} className="text-red-400" />
+                      )}
+                    </button>
+                  )
+                })}
+              </nav>
             </div>
 
-            <h3 className="text-xs font-bold text-white">
-              Your account matters
-            </h3>
+            <div className="rounded-2xl border border-red-500/15 bg-linear-to-br from-red-950/30 to-[#0d0f17] p-4">
+              <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-red-500/20 bg-red-500/10 text-red-400">
+                <ShieldCheck size={20} />
+              </div>
 
-            <p className="mt-2 text-[11px] leading-5 text-gray-500">
-              Keep your login details private and use a strong password to
-              protect your account.
-            </p>
+              <h3 className="text-xs font-bold text-white">
+                Your account matters
+              </h3>
+
+              <p className="mt-2 text-[11px] leading-5 text-gray-500">
+                Keep your login details private and use a strong password to
+                protect your account.
+              </p>
+            </div>
           </div>
         </aside>
 
-        <main className="min-w-0 space-y-6">
+        {/* Settings content */}
+        <main className="min-w-0 space-y-4 sm:space-y-6">
+          {/* Profile */}
           <section id="profile" className={`${cardClass} overflow-hidden`}>
-            <div className="border-b border-white/[0.07] px-5 py-5 sm:px-7">
+            <div className="border-b border-white/[0.07] px-4 py-4 sm:px-7 sm:py-5">
               <div className="flex items-center gap-3">
-                <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-red-400">
+                <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-2.5 text-red-400 sm:p-3">
                   <CircleUserRound size={20} />
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <h2 className="text-sm font-bold text-white">
                     Personal Information
                   </h2>
@@ -548,9 +588,9 @@ function SettingsPage() {
               </div>
             </div>
 
-            <div className="space-y-7 p-5 sm:p-7">
-              <div className="flex flex-col gap-4 rounded-2xl border border-white/[0.07] bg-black/20 p-4 sm:flex-row sm:items-center">
-                <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-linear-to-br from-red-600 to-red-950 text-2xl font-black text-white">
+            <div className="space-y-6 p-4 sm:space-y-7 sm:p-7">
+              <div className="flex min-w-0 flex-col gap-4 rounded-xl border border-white/[0.07] bg-black/20 p-4 sm:flex-row sm:items-center sm:rounded-2xl">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-linear-to-br from-red-600 to-red-950 text-2xl font-black text-white sm:h-20 sm:w-20">
                   {avatarUrl ? (
                     <img
                       src={avatarUrl}
@@ -567,11 +607,11 @@ function SettingsPage() {
                     {currentName}
                   </p>
 
-                  <p className="mt-1 truncate text-xs text-gray-500">
+                  <p className="mt-1 break-all text-xs text-gray-500">
                     {user?.email}
                   </p>
 
-                  <p className="mt-2 text-[10px] text-gray-600">
+                  <p className="mt-2 text-[10px] leading-5 text-gray-600">
                     Upload a profile photo from your device. Maximum file size
                     is 5 MB.
                   </p>
@@ -665,10 +705,11 @@ function SettingsPage() {
             </div>
           </section>
 
+          {/* Email */}
           <section className={`${cardClass} overflow-hidden`}>
-            <div className="border-b border-white/[0.07] px-5 py-5 sm:px-7">
+            <div className="border-b border-white/[0.07] px-4 py-4 sm:px-7 sm:py-5">
               <div className="flex items-center gap-3">
-                <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-red-400">
+                <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-2.5 text-red-400 sm:p-3">
                   <Mail size={20} />
                 </div>
 
@@ -684,7 +725,7 @@ function SettingsPage() {
               </div>
             </div>
 
-            <div className="p-5 sm:p-7">
+            <div className="p-4 sm:p-7">
               <div className="mb-5 rounded-xl border border-white/[0.07] bg-black/20 p-4">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
                   Current email
@@ -716,7 +757,7 @@ function SettingsPage() {
                   </div>
                 </div>
 
-                <div className="flex items-start gap-3 rounded-xl border border-yellow-500/15 bg-yellow-500/5 p-4">
+                <div className="flex items-start gap-3 rounded-xl border border-yellow-500/15 bg-yellow-500/5 p-3 sm:p-4">
                   <AlertCircle
                     size={17}
                     className="mt-0.5 shrink-0 text-yellow-500"
@@ -747,10 +788,11 @@ function SettingsPage() {
             </div>
           </section>
 
+          {/* Security */}
           <section id="security" className={`${cardClass} overflow-hidden`}>
-            <div className="border-b border-white/[0.07] px-5 py-5 sm:px-7">
+            <div className="border-b border-white/[0.07] px-4 py-4 sm:px-7 sm:py-5">
               <div className="flex items-center gap-3">
-                <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-red-400">
+                <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-2.5 text-red-400 sm:p-3">
                   <Shield size={20} />
                 </div>
 
@@ -766,7 +808,7 @@ function SettingsPage() {
               </div>
             </div>
 
-            <div className="space-y-5 p-5 sm:p-7">
+            <div className="space-y-5 p-4 sm:p-7">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-white/[0.07] bg-black/20 p-4">
                   <ShieldCheck size={18} className="mb-3 text-green-400" />
@@ -793,7 +835,7 @@ function SettingsPage() {
                 </div>
               </div>
 
-              <div className="flex flex-col items-start justify-between gap-4 rounded-xl border border-white/[0.07] bg-black/20 p-5 sm:flex-row sm:items-center">
+              <div className="flex flex-col items-stretch justify-between gap-4 rounded-xl border border-white/[0.07] bg-black/20 p-4 sm:flex-row sm:items-center sm:p-5">
                 <div>
                   <p className="text-sm font-bold text-white">
                     Change your password
@@ -820,10 +862,11 @@ function SettingsPage() {
             </div>
           </section>
 
+          {/* Appearance */}
           <section id="appearance" className={`${cardClass} overflow-hidden`}>
-            <div className="border-b border-white/[0.07] px-5 py-5 sm:px-7">
+            <div className="border-b border-white/[0.07] px-4 py-4 sm:px-7 sm:py-5">
               <div className="flex items-center gap-3">
-                <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-red-400">
+                <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-2.5 text-red-400 sm:p-3">
                   <Palette size={20} />
                 </div>
 
@@ -839,7 +882,7 @@ function SettingsPage() {
               </div>
             </div>
 
-            <div className="space-y-4 p-5 sm:p-7">
+            <div className="space-y-3 p-4 sm:space-y-4 sm:p-7">
               {THEMES.map((item) => {
                 const Icon = item.icon
                 const selected = theme === item.id
@@ -849,14 +892,14 @@ function SettingsPage() {
                     key={item.id}
                     type="button"
                     onClick={() => changeTheme(item.id)}
-                    className={`flex w-full items-center gap-4 rounded-2xl border p-4 text-left transition ${
+                    className={`flex w-full min-w-0 items-center gap-3 rounded-xl border p-3 text-left transition sm:gap-4 sm:rounded-2xl sm:p-4 ${
                       selected
                         ? 'border-red-500/50 bg-red-500/[0.07] ring-1 ring-red-500/20'
                         : 'border-white/10 bg-black/20 hover:border-white/20'
                     }`}
                   >
                     <div
-                      className={`h-14 w-20 shrink-0 overflow-hidden rounded-xl border border-white/10 p-2 ${item.preview}`}
+                      className={`h-12 w-16 shrink-0 overflow-hidden rounded-lg border border-white/10 p-2 sm:h-14 sm:w-20 sm:rounded-xl ${item.preview}`}
                     >
                       <div className="mb-2 flex gap-1">
                         <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
@@ -865,7 +908,7 @@ function SettingsPage() {
                       </div>
 
                       <div className="flex gap-1">
-                        <div className={`h-6 w-3 rounded ${item.accent}`} />
+                        <div className={`h-5 w-3 rounded sm:h-6 ${item.accent}`} />
 
                         <div className="flex-1 space-y-1">
                           <div className="h-1.5 rounded bg-white/30" />
@@ -875,15 +918,15 @@ function SettingsPage() {
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <Icon size={16} className="text-red-400" />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Icon size={16} className="shrink-0 text-red-400" />
 
-                        <p className="text-sm font-bold text-white">
+                        <p className="text-xs font-bold text-white sm:text-sm">
                           {item.name}
                         </p>
                       </div>
 
-                      <p className="mt-1 text-xs text-gray-500">
+                      <p className="mt-1 text-[10px] leading-4 text-gray-500 sm:text-xs">
                         {item.description}
                       </p>
                     </div>
@@ -908,10 +951,11 @@ function SettingsPage() {
             </div>
           </section>
 
+          {/* Account */}
           <section id="account" className={`${cardClass} overflow-hidden`}>
-            <div className="border-b border-white/[0.07] px-5 py-5 sm:px-7">
+            <div className="border-b border-white/[0.07] px-4 py-4 sm:px-7 sm:py-5">
               <div className="flex items-center gap-3">
-                <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-red-400">
+                <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-2.5 text-red-400 sm:p-3">
                   <Settings size={20} />
                 </div>
 
@@ -927,7 +971,7 @@ function SettingsPage() {
               </div>
             </div>
 
-            <div className="p-5 sm:p-7">
+            <div className="p-4 sm:p-7">
               <div className="mb-5 flex items-start gap-3 rounded-xl border border-white/[0.07] bg-black/20 p-4">
                 <div className="rounded-lg bg-white/5 p-2.5 text-gray-400">
                   <ShieldCheck size={18} />
@@ -960,7 +1004,7 @@ function SettingsPage() {
                   type="button"
                   onClick={handleLogout}
                   disabled={loggingOut}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-5 py-3 text-xs font-bold text-red-400 transition hover:bg-red-500/20 disabled:opacity-50"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-5 py-3.5 text-xs font-bold text-red-400 transition hover:bg-red-500/20 disabled:opacity-50 sm:w-auto"
                 >
                   {loggingOut ? (
                     <Loader2 size={15} className="animate-spin" />
@@ -976,6 +1020,7 @@ function SettingsPage() {
             </div>
           </section>
 
+          {/* Footer */}
           <div className="flex flex-col items-center justify-between gap-2 py-3 text-[10px] text-gray-600 sm:flex-row">
             <span className="flex items-center gap-2">
               <Settings size={13} />
@@ -990,9 +1035,10 @@ function SettingsPage() {
         </main>
       </div>
 
+      {/* Password modal */}
       {passwordModalOpen && (
         <div
-          className="fixed inset-0 z-100 flex items-center justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-100 flex items-center justify-center overflow-y-auto bg-black/85 p-3 backdrop-blur-md sm:p-4"
           onMouseDown={(event) => {
             if (
               event.target === event.currentTarget &&
@@ -1006,14 +1052,14 @@ function SettingsPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="password-modal-title"
-            className="my-auto w-full max-w-md overflow-hidden rounded-3xl border border-white/10 bg-[#10121b] shadow-2xl shadow-black/60"
+            className="my-auto max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#10121b] shadow-2xl shadow-black/60 sm:rounded-3xl"
           >
-            <div className="relative border-b border-white/10 bg-linear-to-br from-red-950/50 to-transparent p-6">
+            <div className="relative border-b border-white/10 bg-linear-to-br from-red-950/50 to-transparent p-5 sm:p-6">
               <button
                 type="button"
                 onClick={() => setPasswordModalOpen(false)}
                 disabled={savingPassword}
-                className="absolute right-5 top-5 rounded-lg p-2 text-gray-400 transition hover:bg-white/10 hover:text-white"
+                className="absolute right-4 top-4 rounded-lg p-2 text-gray-400 transition hover:bg-white/10 hover:text-white sm:right-5 sm:top-5"
                 aria-label="Close password dialog"
               >
                 <X size={18} />
@@ -1039,7 +1085,7 @@ function SettingsPage() {
               </p>
             </div>
 
-            <form onSubmit={updatePassword} className="space-y-5 p-6">
+            <form onSubmit={updatePassword} className="space-y-5 p-4 sm:p-6">
               <div>
                 <label className={labelClass}>New Password</label>
 
@@ -1062,9 +1108,7 @@ function SettingsPage() {
 
                   <button
                     type="button"
-                    onClick={() =>
-                      setShowPassword((value) => !value)
-                    }
+                    onClick={() => setShowPassword((value) => !value)}
                     className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white"
                     aria-label="Toggle password visibility"
                   >
@@ -1129,9 +1173,7 @@ function SettingsPage() {
                   <input
                     type={showConfirmPassword ? 'text' : 'password'}
                     value={confirmPassword}
-                    onChange={(e) =>
-                      setConfirmPassword(e.target.value)
-                    }
+                    onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Confirm your new password"
                     minLength={6}
                     required
@@ -1175,13 +1217,13 @@ function SettingsPage() {
                 )}
               </div>
 
-              <div className="flex items-center gap-2 rounded-xl border border-white/8 bg-black/20 p-3 text-[10px] text-gray-500">
-                <ShieldCheck size={15} className="shrink-0 text-green-400" />
+              <div className="flex items-start gap-2 rounded-xl border border-white/8 bg-black/20 p-3 text-[10px] leading-5 text-gray-500">
+                <ShieldCheck size={15} className="mt-0.5 shrink-0 text-green-400" />
                 Your password is securely updated through Supabase
                 Authentication.
               </div>
 
-              <div className="flex gap-3 pt-1">
+              <div className="flex flex-col gap-3 pt-1 sm:flex-row">
                 <button
                   type="button"
                   onClick={() => setPasswordModalOpen(false)}

@@ -6,7 +6,6 @@ import {
   Star,
   Tv,
   Loader2,
-  Plus,
   Check,
   X,
   Flame,
@@ -14,6 +13,9 @@ import {
   TrendingUp,
   Layers3,
   ArrowRight,
+  Bookmark,
+  Play,
+  Library,
 } from 'lucide-react'
 
 import { supabase } from '../supabase'
@@ -78,7 +80,6 @@ const RECOMMENDATIONS_QUERY = `
   }
 `
 
-// Used to discover related seasons, movies, OVAs and specials.
 const FRANCHISE_QUERY = `
   query ($id: Int) {
     Media(id: $id, type: ANIME) {
@@ -139,7 +140,7 @@ async function fetchAniList(query, variables = {}) {
   return result.data
 }
 
-// Discover related anime in the franchise.
+// Discover related seasons, movies, OVAs and specials.
 async function fetchFranchiseEntries(selectedAnime) {
   const entries = new Map()
   const visited = new Set()
@@ -225,12 +226,19 @@ function AnimeCard({
   anime,
   user,
   navigate,
-  addedAnime,
+  collectionAnime,
+  watchlistAnime,
   savingAnimeId,
-  addAnime,
+  savingAction,
+  addToWatchlist,
+  moveToCollection,
 }) {
-  const isAdded = addedAnime.includes(anime.id)
+  const inCollection = collectionAnime.includes(anime.id)
+  const inWatchlist = watchlistAnime.includes(anime.id)
   const isSaving = savingAnimeId === anime.id
+
+  const buttonClass =
+    'flex min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 py-2.5 text-[9px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 sm:gap-1.5 sm:px-2 sm:text-[10px]'
 
   return (
     <div className="group min-w-0 overflow-hidden rounded-xl border border-white/8 bg-[#0d0f17] transition duration-300 hover:-translate-y-1 hover:border-red-500/35 hover:shadow-xl hover:shadow-red-950/20">
@@ -284,28 +292,83 @@ function AnimeCard({
         </div>
       </button>
 
-      <div className="px-3 pb-3">
+      <div className="space-y-2 px-2 pb-3 sm:px-3">
         <button
           type="button"
-          onClick={() => addAnime(anime)}
-          disabled={!user || isSaving || isAdded}
-          title={!user ? 'Log in to add anime' : ''}
+          onClick={() => addToWatchlist(anime)}
+          disabled={
+            !user ||
+            isSaving ||
+            inWatchlist ||
+            inCollection
+          }
+          title={
+            !user
+              ? 'Log in to add anime'
+              : inCollection
+                ? 'This anime is already in your collection'
+                : ''
+          }
           className={`flex w-full items-center justify-center gap-1.5 rounded-lg py-2.5 text-[10px] font-bold transition sm:text-xs ${
-            isAdded
-              ? 'cursor-default border border-green-500/20 bg-green-500/10 text-green-400'
-              : 'bg-linear-to-r from-[#e50914] to-[#a5000a] text-white shadow-lg shadow-red-950/20 hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50'
+            inWatchlist
+              ? 'border border-green-500/20 bg-green-500/10 text-green-400'
+              : 'border border-white/10 bg-white/5 text-gray-300 hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-50'
           }`}
         >
-          {isSaving ? (
+          {isSaving && savingAction === 'watchlist' ? (
             <Loader2 size={13} className="animate-spin" />
-          ) : isAdded ? (
+          ) : inWatchlist ? (
             <Check size={13} />
           ) : (
-            <Plus size={13} />
+            <Bookmark size={13} />
           )}
 
-          {isSaving ? 'Adding Franchise...' : isAdded ? 'Added' : 'Add to Collection'}
+          {isSaving && savingAction === 'watchlist'
+            ? 'Adding Franchise...'
+            : inWatchlist
+              ? 'In Watchlist'
+              : inCollection
+                ? 'In Collection'
+                : 'Add to Watchlist'}
         </button>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => moveToCollection(anime, 'Watching')}
+            disabled={!user || isSaving}
+            className={`${buttonClass} ${
+              inCollection
+                ? 'border border-blue-500/20 bg-blue-500/10 text-blue-300'
+                : 'bg-linear-to-r from-[#e50914] to-[#a5000a] text-white hover:brightness-110'
+            }`}
+          >
+            {isSaving && savingAction === 'watching' ? (
+              <Loader2 size={12} className="animate-spin" />
+            ) : (
+              <Play size={12} />
+            )}
+            Watching
+          </button>
+
+          <button
+            type="button"
+            onClick={() => moveToCollection(anime, 'Planning')}
+            disabled={!user || isSaving}
+            className={`${buttonClass} ${
+              inCollection
+                ? 'border border-white/10 bg-white/5 text-gray-300 hover:bg-white/10'
+                : 'border border-white/10 bg-white/5 text-gray-300 hover:border-red-500/30 hover:text-red-400'
+            }`}
+          >
+            {isSaving && savingAction === 'collection' ? (
+              <Loader2 size={12} className="animate-spin" />
+            ) : (
+              <Library size={12} />
+            )}
+            Collection
+          </button>
+        </div>
       </div>
     </div>
   )
@@ -318,9 +381,12 @@ function AnimeSection({
   animeList,
   user,
   navigate,
-  addedAnime,
+  collectionAnime,
+  watchlistAnime,
   savingAnimeId,
-  addAnime,
+  savingAction,
+  addToWatchlist,
+  moveToCollection,
 }) {
   if (!animeList.length) return null
 
@@ -355,9 +421,12 @@ function AnimeSection({
             anime={anime}
             user={user}
             navigate={navigate}
-            addedAnime={addedAnime}
+            collectionAnime={collectionAnime}
+            watchlistAnime={watchlistAnime}
             savingAnimeId={savingAnimeId}
-            addAnime={addAnime}
+            savingAction={savingAction}
+            addToWatchlist={addToWatchlist}
+            moveToCollection={moveToCollection}
           />
         ))}
       </div>
@@ -386,7 +455,11 @@ function ExploreAnime() {
   const [searched, setSearched] = useState(false)
 
   const [savingAnimeId, setSavingAnimeId] = useState(null)
-  const [addedAnime, setAddedAnime] = useState([])
+  const [savingAction, setSavingAction] = useState(null)
+
+  const [collectionAnime, setCollectionAnime] = useState([])
+  const [watchlistAnime, setWatchlistAnime] = useState([])
+
   const [message, setMessage] = useState('')
 
   // Load recommendations.
@@ -423,34 +496,47 @@ function ExploreAnime() {
     }
   }, [])
 
-  // Load anime already in the user's collection.
+  // Load the user's Watchlist and Collection separately.
   useEffect(() => {
     let active = true
 
-    async function loadAddedAnime() {
+    async function loadSavedAnime() {
       if (!user?.id) {
-        setAddedAnime([])
+        setCollectionAnime([])
+        setWatchlistAnime([])
         return
       }
 
       const { data, error: fetchError } = await supabase
         .from('anime')
-        .select('anilist_id')
+        .select('anilist_id, is_watchlist')
         .eq('user_id', user.id)
 
       if (!active) return
 
       if (fetchError) {
-        console.error('Collection Lookup Error:', fetchError)
+        console.error('Saved Anime Lookup Error:', fetchError)
         return
       }
 
-      setAddedAnime(
-        (data || []).map((item) => Number(item.anilist_id)),
-      )
+      const collectionIds = []
+      const watchlistIds = []
+
+      ;(data || []).forEach((item) => {
+        const id = Number(item.anilist_id)
+
+        if (item.is_watchlist) {
+          watchlistIds.push(id)
+        } else {
+          collectionIds.push(id)
+        }
+      })
+
+      setCollectionAnime(collectionIds)
+      setWatchlistAnime(watchlistIds)
     }
 
-    loadAddedAnime()
+    loadSavedAnime()
 
     return () => {
       active = false
@@ -580,33 +666,39 @@ function ExploreAnime() {
     setSearched(false)
   }
 
-  // Add the selected anime and its discovered franchise.
-  async function addAnime(anime) {
+  // Add the entire discovered franchise to Watchlist only.
+  async function addToWatchlist(anime) {
     if (!user) {
       setError('Please log in to add anime.')
       return
     }
 
-    if (addedAnime.includes(anime.id)) {
-      setMessage('This anime is already in your collection.')
+    if (
+      collectionAnime.includes(anime.id) ||
+      watchlistAnime.includes(anime.id)
+    ) {
+      setMessage(
+        collectionAnime.includes(anime.id)
+          ? 'This anime is already in My Collection.'
+          : 'This anime is already in your Watchlist.',
+      )
       return
     }
 
     setSavingAnimeId(anime.id)
+    setSavingAction('watchlist')
     setError('')
     setMessage('')
 
     try {
-      // Discover the related franchise.
       const franchise = await fetchFranchiseEntries(anime)
 
       const entries = franchise.entries
       const anilistIds = entries.map((entry) => entry.id)
 
-      // Find existing entries so we do not overwrite user progress.
       const { data: existingAnime, error: lookupError } = await supabase
         .from('anime')
-        .select('id, anilist_id')
+        .select('id, anilist_id, is_watchlist')
         .eq('user_id', user.id)
         .in('anilist_id', anilistIds)
 
@@ -623,12 +715,13 @@ function ExploreAnime() {
         (entry) => !existingMap.has(entry.id),
       )
 
-      // Update franchise information only for existing entries.
-      const existingUpdates = entries.filter(
-        (entry) => existingMap.has(entry.id),
-      )
+      const existingWatchlistEntries = entries.filter((entry) => {
+        const existing = existingMap.get(entry.id)
+        return existing?.is_watchlist === true
+      })
 
-      for (const entry of existingUpdates) {
+      // Update franchise details for entries already in Watchlist.
+      for (const entry of existingWatchlistEntries) {
         const existing = existingMap.get(entry.id)
 
         const { error: updateError } = await supabase
@@ -644,7 +737,7 @@ function ExploreAnime() {
         if (updateError) throw updateError
       }
 
-      // Insert related anime that are not already in the collection.
+      // Insert only entries that do not already exist.
       if (newEntries.length > 0) {
         const rows = newEntries.map((entry) => ({
           user_id: user.id,
@@ -657,6 +750,7 @@ function ExploreAnime() {
           status: 'Planning',
           rating: null,
           is_favourite: false,
+          is_watchlist: true,
           franchise_id: franchise.franchiseId,
           franchise_name: franchise.franchiseName,
           relation_type: entry.relation_type,
@@ -669,31 +763,150 @@ function ExploreAnime() {
         if (insertError) throw insertError
       }
 
-      // Update all Add buttons for entries in this franchise.
-      setAddedAnime((previous) => {
-        const updated = new Set(previous)
+      const addedWatchlistIds = [
+        ...existingWatchlistEntries.map((entry) => entry.id),
+        ...newEntries.map((entry) => entry.id),
+      ]
 
-        anilistIds.forEach((id) => updated.add(id))
+      setWatchlistAnime((previous) =>
+        Array.from(new Set([...previous, ...addedWatchlistIds])),
+      )
 
-        return Array.from(updated)
-      })
+      // Existing Collection entries remain in Collection.
+      const existingCollectionIds = entries
+        .filter((entry) => {
+          const existing = existingMap.get(entry.id)
+          return existing && existing.is_watchlist === false
+        })
+        .map((entry) => entry.id)
+
+      if (existingCollectionIds.length > 0) {
+        setCollectionAnime((previous) =>
+          Array.from(new Set([...previous, ...existingCollectionIds])),
+        )
+      }
 
       setMessage(
-        `${franchise.franchiseName} added successfully! ${entries.length} franchise titles are now in your collection.`,
+        `${franchise.franchiseName}: ${addedWatchlistIds.length} titles added to Watchlist. Your Collection was not changed.`,
       )
     } catch (err) {
-      console.error('Add Franchise Error:', err)
+      console.error('Add to Watchlist Error:', err)
 
       if (err.code === '23505') {
         setError(
-          'Some franchise titles were already added. Refresh the page and check your collection.',
+          'Some franchise titles already exist. Refresh the page and check your Watchlist.',
         )
       } else {
-        setError(err.message || 'Unable to add anime franchise.')
+        setError(err.message || 'Unable to add franchise to Watchlist.')
       }
     } finally {
       setSavingAnimeId(null)
+      setSavingAction(null)
     }
+  }
+
+  // Move only the selected anime into My Collection.
+  async function moveToCollection(anime, status) {
+    if (!user) {
+      setError('Please log in to add anime.')
+      return
+    }
+
+    setSavingAnimeId(anime.id)
+    setSavingAction(status === 'Watching' ? 'watching' : 'collection')
+    setError('')
+    setMessage('')
+
+    try {
+      const { data: existing, error: lookupError } = await supabase
+        .from('anime')
+        .select('id, is_watchlist')
+        .eq('user_id', user.id)
+        .eq('anilist_id', anime.id)
+        .maybeSingle()
+
+      if (lookupError) throw lookupError
+
+      if (existing) {
+        // Convert only this selected entry from Watchlist to Collection.
+        const { error: updateError } = await supabase
+          .from('anime')
+          .update({
+            is_watchlist: false,
+            status,
+          })
+          .eq('id', existing.id)
+          .eq('user_id', user.id)
+
+        if (updateError) throw updateError
+      } else {
+        // Insert only the selected anime. No franchise discovery here.
+        const row = {
+          user_id: user.id,
+          anilist_id: anime.id,
+          title: getTitle(anime),
+          image_url: anime.coverImage?.large || null,
+          anime_type: anime.format || 'Unknown',
+          total_episodes: anime.episodes || 0,
+          episodes_watched: 0,
+          status,
+          rating: null,
+          is_favourite: false,
+          is_watchlist: false,
+          franchise_id: null,
+          franchise_name: null,
+          relation_type: 'MAIN',
+        }
+
+        const { error: insertError } = await supabase
+          .from('anime')
+          .insert([row])
+
+        if (insertError) throw insertError
+      }
+
+      setCollectionAnime((previous) =>
+        Array.from(new Set([...previous, anime.id])),
+      )
+
+      setWatchlistAnime((previous) =>
+        previous.filter((id) => id !== anime.id),
+      )
+
+      setMessage(
+        `${getTitle(anime)} moved to My Collection as ${status === 'Watching' ? 'Currently Watching' : 'Planning'}.`,
+      )
+    } catch (err) {
+      console.error('Move to Collection Error:', err)
+
+      if (err.code === '23505') {
+        setError(
+          'This anime already exists. Refresh the page and try again.',
+        )
+      } else {
+        setError(err.message || 'Unable to move anime to Collection.')
+      }
+    } finally {
+      setSavingAnimeId(null)
+      setSavingAction(null)
+    }
+  }
+
+  function renderAnimeCard(anime) {
+    return (
+      <AnimeCard
+        key={anime.id}
+        anime={anime}
+        user={user}
+        navigate={navigate}
+        collectionAnime={collectionAnime}
+        watchlistAnime={watchlistAnime}
+        savingAnimeId={savingAnimeId}
+        savingAction={savingAction}
+        addToWatchlist={addToWatchlist}
+        moveToCollection={moveToCollection}
+      />
+    )
   }
 
   return (
@@ -724,8 +937,8 @@ function ExploreAnime() {
           </h1>
 
           <p className="mt-2 max-w-lg text-xs leading-6 text-gray-400 sm:text-sm">
-            Discover your next favourite anime. Add an anime to automatically
-            find and save its related franchise.
+            Discover your next favourite anime. Add entire franchises to
+            Watchlist, or move individual anime into My Collection.
           </p>
 
           <div className="mt-5 flex flex-wrap gap-3 text-[10px] text-gray-400">
@@ -736,7 +949,7 @@ function ExploreAnime() {
 
             <span className="flex items-center gap-1.5 rounded-lg border border-white/8 bg-black/20 px-3 py-2">
               <Layers3 size={13} className="text-red-400" />
-              Automatic franchises
+              Franchise Watchlist
             </span>
           </div>
         </div>
@@ -919,17 +1132,7 @@ function ExploreAnime() {
               </div>
 
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-                {animeList.map((anime) => (
-                  <AnimeCard
-                    key={anime.id}
-                    anime={anime}
-                    user={user}
-                    navigate={navigate}
-                    addedAnime={addedAnime}
-                    savingAnimeId={savingAnimeId}
-                    addAnime={addAnime}
-                  />
-                ))}
+                {animeList.map(renderAnimeCard)}
               </div>
             </>
           ) : (
@@ -973,9 +1176,12 @@ function ExploreAnime() {
                 animeList={popularAnime.slice(0, 6)}
                 user={user}
                 navigate={navigate}
-                addedAnime={addedAnime}
+                collectionAnime={collectionAnime}
+                watchlistAnime={watchlistAnime}
                 savingAnimeId={savingAnimeId}
-                addAnime={addAnime}
+                savingAction={savingAction}
+                addToWatchlist={addToWatchlist}
+                moveToCollection={moveToCollection}
               />
 
               <AnimeSection
@@ -985,9 +1191,12 @@ function ExploreAnime() {
                 animeList={trendingAnime}
                 user={user}
                 navigate={navigate}
-                addedAnime={addedAnime}
+                collectionAnime={collectionAnime}
+                watchlistAnime={watchlistAnime}
                 savingAnimeId={savingAnimeId}
-                addAnime={addAnime}
+                savingAction={savingAction}
+                addToWatchlist={addToWatchlist}
+                moveToCollection={moveToCollection}
               />
 
               <AnimeSection
@@ -997,9 +1206,12 @@ function ExploreAnime() {
                 animeList={topRatedAnime}
                 user={user}
                 navigate={navigate}
-                addedAnime={addedAnime}
+                collectionAnime={collectionAnime}
+                watchlistAnime={watchlistAnime}
                 savingAnimeId={savingAnimeId}
-                addAnime={addAnime}
+                savingAction={savingAction}
+                addToWatchlist={addToWatchlist}
+                moveToCollection={moveToCollection}
               />
 
               {!trendingAnime.length &&

@@ -17,11 +17,11 @@ import {
   Heart,
   History,
   Settings as SettingsIcon,
-  Menu,
-  X,
   LogOut,
   Sparkles,
   ChevronRight,
+  MoreHorizontal,
+  X,
 } from 'lucide-react'
 
 import { useEffect, useState } from 'react'
@@ -54,6 +54,15 @@ const navigation = [
   { name: 'Statistics', path: '/statistics', icon: BarChart3 },
   { name: 'Settings', path: '/settings', icon: SettingsIcon },
 ]
+
+const mobileNavigation = [
+  navigation[0],
+  navigation[1],
+  navigation[2],
+  navigation[3],
+]
+
+const moreNavigation = navigation.slice(4)
 
 function LoadingScreen() {
   return (
@@ -119,7 +128,7 @@ function ProfileAvatar({ user, size = 'normal' }) {
 
 function MainLayout() {
   const { user, signOut } = useAuth()
-  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
 
   const userName =
     user?.user_metadata?.display_name ||
@@ -132,6 +141,19 @@ function MainLayout() {
     await signOut()
   }
 
+  const currentPath = window.location.pathname
+
+  const currentPage =
+    navigation.find((item) =>
+      item.path === '/'
+        ? currentPath === '/'
+        : currentPath.startsWith(item.path)
+    )?.name || 'Anime Details'
+
+  const isMoreActive = moreNavigation.some((item) =>
+    currentPath.startsWith(item.path)
+  )
+
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[#08090d] text-white">
       <div
@@ -142,26 +164,10 @@ function MainLayout() {
         }}
       />
 
-      {sidebarOpen && (
-        <button
-          type="button"
-          aria-label="Close sidebar"
-          className="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-62.5 flex-col border-r border-white/8 bg-[#0d0e14]/95 shadow-2xl shadow-black/40 backdrop-blur-2xl transition-transform duration-300 lg:translate-x-0 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
-        <div className="flex h-18 shrink-0 items-center justify-between border-b border-white/[0.07] px-5">
-          <NavLink
-            to="/"
-            onClick={() => setSidebarOpen(false)}
-            className="flex items-center gap-3"
-          >
+      {/* DESKTOP SIDEBAR */}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-62.5 flex-col border-r border-white/8 bg-[#0d0e14]/95 shadow-2xl shadow-black/40 backdrop-blur-2xl lg:flex">
+        <div className="flex h-18 shrink-0 items-center border-b border-white/[0.07] px-5">
+          <NavLink to="/" className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e50914] shadow-lg shadow-red-950/50">
               <Library size={18} strokeWidth={2.2} />
             </div>
@@ -175,15 +181,6 @@ function MainLayout() {
               </p>
             </div>
           </NavLink>
-
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(false)}
-            className="rounded-lg p-2 text-gray-500 transition hover:bg-white/10 hover:text-white lg:hidden"
-            aria-label="Close sidebar"
-          >
-            <X size={18} />
-          </button>
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-6">
@@ -199,7 +196,6 @@ function MainLayout() {
                 key={item.path}
                 to={item.path}
                 end={item.path === '/'}
-                onClick={() => setSidebarOpen(false)}
                 className={({ isActive }) =>
                   `group relative flex items-center gap-3 rounded-xl px-3 py-2.75 text-[13px] font-medium transition-all duration-200 ${
                     isActive
@@ -274,40 +270,26 @@ function MainLayout() {
         </div>
       </aside>
 
+      {/* MAIN CONTENT */}
       <div className="relative min-h-screen lg:pl-62.5">
-        <header className="sticky top-0 z-30 flex h-18 items-center justify-between border-b border-white/[0.07] bg-[#08090d]/85 px-4 backdrop-blur-2xl sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="rounded-lg border border-white/8 bg-white/4 p-2 text-gray-300 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-white lg:hidden"
-              aria-label="Open sidebar"
-            >
-              <Menu size={19} />
-            </button>
-
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-medium uppercase tracking-[0.17em] text-gray-500">
-                  Workspace
-                </span>
-                <span className="h-1 w-1 rounded-full bg-[#e50914]" />
-                <span className="text-[10px] text-gray-500">
-                  Anime Tracker
-                </span>
-              </div>
-
-              <h1 className="mt-1 text-sm font-semibold tracking-wide text-white">
-                {navigation.find((item) =>
-                  item.path === '/'
-                    ? window.location.pathname === '/'
-                    : window.location.pathname.startsWith(item.path)
-                )?.name || 'Anime Details'}
-              </h1>
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-white/[0.07] bg-[#08090d]/90 px-3 backdrop-blur-2xl sm:h-18 sm:px-6 lg:px-8">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-[9px] font-medium uppercase tracking-[0.17em] text-gray-500 sm:text-[10px]">
+                Workspace
+              </span>
+              <span className="h-1 w-1 rounded-full bg-[#e50914]" />
+              <span className="text-[9px] text-gray-500 sm:text-[10px]">
+                Anime Tracker
+              </span>
             </div>
+
+            <h1 className="mt-1 text-sm font-semibold tracking-wide text-white sm:text-base">
+              {currentPage}
+            </h1>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <div className="hidden text-right sm:block">
               <p className="text-xs font-semibold text-gray-200">
                 Welcome back
@@ -322,15 +304,131 @@ function MainLayout() {
               className="rounded-full transition hover:scale-105 hover:ring-2 hover:ring-red-500/30"
               title="Profile settings"
             >
-              <ProfileAvatar user={user} />
+              <ProfileAvatar user={user} size="normal" />
             </NavLink>
           </div>
         </header>
 
-        <main className="relative mx-auto min-h-[calc(100vh-72px)] w-full max-w-[1700px] p-4 sm:p-5 md:p-7 lg:p-8">
+        <main className="relative mx-auto min-h-[calc(100vh-64px)] w-full max-w-[1700px] p-3 pb-28 sm:p-5 sm:pb-8 md:p-7 lg:p-8">
           <Outlet />
         </main>
       </div>
+
+      {/* MOBILE MORE MENU */}
+      {moreOpen && (
+        <>
+          <button
+            type="button"
+            aria-label="Close more menu"
+            className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+            onClick={() => setMoreOpen(false)}
+          />
+
+          <div className="fixed bottom-20 right-3 z-50 w-56 overflow-hidden rounded-2xl border border-white/10 bg-[#15161e]/95 p-2 shadow-2xl shadow-black/50 backdrop-blur-2xl lg:hidden">
+            <div className="flex items-center justify-between px-3 py-2">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-gray-500">
+                More Pages
+              </span>
+              <button
+                type="button"
+                onClick={() => setMoreOpen(false)}
+                className="rounded-lg p-1 text-gray-500 hover:bg-white/10 hover:text-white"
+                aria-label="Close menu"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            {moreNavigation.map((item) => {
+              const Icon = item.icon
+
+              return (
+                <NavLink
+                  key={item.path}
+                  to={item.path}
+                  onClick={() => setMoreOpen(false)}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition ${
+                      isActive
+                        ? 'bg-red-500/15 text-white'
+                        : 'text-gray-400 hover:bg-white/5 hover:text-white'
+                    }`
+                  }
+                >
+                  <Icon size={17} />
+                  <span>{item.name}</span>
+                </NavLink>
+              )
+            })}
+
+            <div className="my-2 border-t border-white/10" />
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm text-gray-400 transition hover:bg-red-500/10 hover:text-red-400"
+            >
+              <LogOut size={17} />
+              Sign Out
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* MOBILE BOTTOM NAVIGATION */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0d0e14]/95 px-1 pb-[env(safe-area-inset-bottom)] pt-2 shadow-[0_-10px_35px_rgba(0,0,0,0.35)] backdrop-blur-2xl lg:hidden">
+        <div className="mx-auto flex max-w-lg items-center justify-around">
+          {mobileNavigation.map((item) => {
+            const Icon = item.icon
+
+            return (
+              <NavLink
+                key={item.path}
+                to={item.path}
+                end={item.path === '/'}
+                onClick={() => setMoreOpen(false)}
+                className={({ isActive }) =>
+                  `flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl py-2 transition ${
+                    isActive
+                      ? 'text-[#ff4049]'
+                      : 'text-gray-500 hover:text-gray-300'
+                  }`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <Icon
+                      size={20}
+                      strokeWidth={isActive ? 2.4 : 1.8}
+                    />
+                    <span className="max-w-full truncate text-[9px] font-medium sm:text-[10px]">
+                      {item.name === 'My Collection' ? 'Collection' : item.name === 'Explore Anime' ? 'Explore' : item.name}
+                    </span>
+                    {isActive && (
+                      <span className="absolute bottom-0.75 h-0.5 w-5 rounded-full bg-[#e50914]" />
+                    )}
+                  </>
+                )}
+              </NavLink>
+            )
+          })}
+
+          <button
+            type="button"
+            onClick={() => setMoreOpen(!moreOpen)}
+            className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl py-2 transition ${
+              moreOpen || isMoreActive
+                ? 'text-[#ff4049]'
+                : 'text-gray-500 hover:text-gray-300'
+            }`}
+          >
+            <MoreHorizontal size={21} />
+            <span className="text-[9px] font-medium sm:text-[10px]">
+              More
+            </span>
+          </button>
+        </div>
+      </nav>
     </div>
   )
 }

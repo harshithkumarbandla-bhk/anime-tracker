@@ -5,13 +5,14 @@ import {
   ArrowLeft,
   Star,
   Tv,
-  Plus,
-  Check,
   Loader2,
   PlayCircle,
   AlertCircle,
   Film,
   ExternalLink,
+  Bookmark,
+  Library,
+  Check,
 } from 'lucide-react'
 
 import { supabase } from '../supabase'
@@ -255,7 +256,10 @@ function AnimeDetails() {
   const [error, setError] = useState('')
 
   const [saving, setSaving] = useState(false)
-  const [added, setAdded] = useState(false)
+  const [savingAction, setSavingAction] = useState('')
+
+  const [currentEntry, setCurrentEntry] = useState(null)
+  const [checkingEntry, setCheckingEntry] = useState(false)
 
   const [message, setMessage] = useState('')
   const [messageType, setMessageType] = useState('success')
@@ -313,16 +317,18 @@ function AnimeDetails() {
     return () => controller.abort()
   }, [animeId, validId])
 
-  // Check whether anime is already in collection.
+  // Check whether the selected anime is already saved.
   useEffect(() => {
     let active = true
 
-    async function checkCollection() {
+    async function checkSavedAnime() {
       if (!anime?.id || !user?.id) return
+
+      setCheckingEntry(true)
 
       const { data, error: lookupError } = await supabase
         .from('anime')
-        .select('id')
+        .select('id, is_watchlist, status')
         .eq('user_id', user.id)
         .eq('anilist_id', anime.id)
         .maybeSingle()
@@ -330,18 +336,39 @@ function AnimeDetails() {
       if (!active) return
 
       if (lookupError) {
-        console.error('Collection Check Error:', lookupError)
+        console.error('Anime Check Error:', lookupError)
       } else {
-        setAdded(Boolean(data))
+        setCurrentEntry(data || null)
       }
+
+      setCheckingEntry(false)
     }
 
-    checkCollection()
+    checkSavedAnime()
 
     return () => {
       active = false
     }
   }, [anime?.id, user?.id])
+
+  // Refresh the selected anime's saved status.
+  async function refreshCurrentEntry() {
+    if (!anime?.id || !user?.id) return
+
+    const { data, error: lookupError } = await supabase
+      .from('anime')
+      .select('id, is_watchlist, status')
+      .eq('user_id', user.id)
+      .eq('anilist_id', anime.id)
+      .maybeSingle()
+
+    if (lookupError) {
+      console.error('Anime Refresh Error:', lookupError)
+      return
+    }
+
+    setCurrentEntry(data || null)
+  }
 
   // Related anime entries.
   const relatedAnime = (anime?.relations?.edges || [])
@@ -357,22 +384,21 @@ function AnimeDetails() {
         ) === index,
     )
 
-  // Add the anime and its discovered franchise to Supabase.
-  async function addToCollection() {
+  // Add franchise entries to Watchlist only.
+  async function addToWatchlist() {
     if (!user) {
-      setMessage('Please log in to add anime to your collection.')
+      setMessage('Please log in to save anime.')
       setMessageType('error')
       return
     }
 
-    if (!anime || added || saving) return
+    if (!anime || saving) return
 
     setSaving(true)
+    setSavingAction('watchlist')
     setMessage('')
-    setError('')
 
     try {
-      // Discover related franchise entries.
       const franchiseEntries = await fetchFranchiseEntries(
         anime,
         relatedAnime,
@@ -382,7 +408,6 @@ function AnimeDetails() {
         throw new Error('No anime entries were found.')
       }
 
-      // Use the lowest AniList ID as the common franchise root.
       const root = franchiseEntries.reduce((lowest, entry) =>
         entry.id < lowest.id ? entry : lowest,
       )
@@ -390,7 +415,6 @@ function AnimeDetails() {
       const franchiseId = `anilist-${root.id}`
       const franchiseName = getTitle(root)
 
-      // Check which entries are already saved.
       const animeIds = franchiseEntries.map((entry) => entry.id)
 
       const { data: existingEntries, error: lookupError } =
@@ -427,8 +451,7 @@ function AnimeDetails() {
         const existing = existingMap.get(entry.id)
 
         if (existing) {
-          // Update franchise details only.
-          // Existing watch status and episode progress are preserved.
+          // Preserve existing collection/watchlist status and progress.
           updates.push(
             supabase
               .from('anime')
@@ -448,23 +471,20 @@ function AnimeDetails() {
             status: 'Planning',
             rating: null,
             is_favourite: false,
+            is_watchlist: true,
             ...franchiseFields,
           })
         }
       })
 
-      // Update existing entries with franchise information.
       const updateResults = await Promise.all(updates)
 
       const failedUpdate = updateResults.find(
         (result) => result.error,
       )
 
-      if (failedUpdate) {
-        throw failedUpdate.error
-      }
+      if (failedUpdate) throw failedUpdate.error
 
-      // Insert only new entries.
       if (rowsToInsert.length > 0) {
         const { error: insertError } = await supabase
           .from('anime')
@@ -473,21 +493,110 @@ function AnimeDetails() {
         if (insertError) throw insertError
       }
 
-      setAdded(true)
+      await refreshCurrentEntry()
 
       setMessage(
-        `${rowsToInsert.length} new anime added. ${updates.length} existing entries linked to the franchise.`,
+        rowsToInsert.length > 0
+          ? `${rowsToInsert.length} new anime added to your Watchlist. Existing entries and progress were preserved.`
+          : 'Franchise information updated. Your existing anime and progress were preserved.',
       )
+
       setMessageType('success')
     } catch (err) {
-      console.error('Add Franchise Error:', err)
+      console.error('Add Watchlist Error:', err)
 
       setMessage(
-        err.message || 'Unable to add the anime franchise.',
+        err.message || 'Unable to add the franchise to Watchlist.',
       )
       setMessageType('error')
     } finally {
       setSaving(false)
+      setSavingAction('')
+    }
+  }
+
+  // Save only the selected anime to My Collection.
+  async function saveSelectedAnime(status) {
+    if (!user) {
+      setMessage('Please log in to save anime.')
+      setMessageType('error')
+      return
+    }
+
+    if (!anime || saving) return
+
+    setSaving(true)
+    setSavingAction(status === 'Watching' ? 'watching' : 'collection')
+    setMessage('')
+
+    try {
+      const { data: existing, error: lookupError } = await supabase
+        .from('anime')
+        .select('id')
+        .eq('user_id', user.id)
+        .eq('anilist_id', anime.id)
+        .maybeSingle()
+
+      if (lookupError) throw lookupError
+
+      if (existing) {
+        const { error: updateError } = await supabase
+          .from('anime')
+          .update({
+            status,
+            is_watchlist: false,
+            title: getTitle(anime),
+            image_url:
+              anime.coverImage?.large ||
+              anime.coverImage?.extraLarge ||
+              null,
+            anime_type: anime.format || 'Unknown',
+            total_episodes: anime.episodes || 0,
+          })
+          .eq('id', existing.id)
+          .eq('user_id', user.id)
+
+        if (updateError) throw updateError
+      } else {
+        const { error: insertError } = await supabase
+          .from('anime')
+          .insert({
+            user_id: user.id,
+            anilist_id: anime.id,
+            title: getTitle(anime),
+            image_url:
+              anime.coverImage?.large ||
+              anime.coverImage?.extraLarge ||
+              null,
+            anime_type: anime.format || 'Unknown',
+            total_episodes: anime.episodes || 0,
+            episodes_watched: 0,
+            status,
+            rating: null,
+            is_favourite: false,
+            is_watchlist: false,
+          })
+
+        if (insertError) throw insertError
+      }
+
+      await refreshCurrentEntry()
+
+      setMessage(
+        status === 'Watching'
+          ? `${getTitle(anime)} moved to Currently Watching.`
+          : `${getTitle(anime)} added to My Collection.`,
+      )
+
+      setMessageType('success')
+    } catch (err) {
+      console.error('Save Anime Error:', err)
+
+      setMessage(err.message || 'Unable to save this anime.')
+      setMessageType('error')
+    } finally {
+      setSaving(false)
+      setSavingAction('')
     }
   }
 
@@ -501,7 +610,6 @@ function AnimeDetails() {
     )
   }
 
-  // Loading state also handles navigation between anime pages.
   if (loading || !anime || anime.id !== animeId) {
     return (
       <div className="flex min-h-107.5 flex-col items-center justify-center gap-4">
@@ -529,14 +637,17 @@ function AnimeDetails() {
 
   const description = cleanDescription(anime.description)
 
+  const isInWatchlist =
+    currentEntry && currentEntry.is_watchlist
+
   return (
-    <div className="space-y-7 pb-10">
+    <div className="min-w-0 space-y-5 pb-10 sm:space-y-7">
 
       {/* Back button */}
       <button
         type="button"
         onClick={() => navigate(-1)}
-        className="inline-flex items-center gap-2 rounded-lg border border-white/8 bg-white/3 px-3 py-2 text-xs font-medium text-gray-400 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-white"
+        className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/8 bg-white/3 px-3 py-2 text-xs font-medium text-gray-400 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-white"
       >
         <ArrowLeft size={15} />
         Back
@@ -557,9 +668,9 @@ function AnimeDetails() {
         <div className="absolute inset-0 -z-10 bg-linear-to-r from-[#08090d] via-[#08090d]/90 to-[#08090d]/55" />
         <div className="absolute inset-0 -z-10 bg-linear-to-t from-[#08090d] via-transparent to-black/15" />
 
-        <div className="grid gap-6 p-5 sm:grid-cols-[12rem_minmax(0,1fr)] sm:p-7 md:p-9">
+        <div className="grid gap-5 p-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-6 sm:p-7 md:p-9">
 
-          <div className="mx-auto w-40 sm:mx-0 sm:w-full">
+          <div className="mx-auto w-36 sm:mx-0 sm:w-full">
             {anime.coverImage?.extraLarge || anime.coverImage?.large ? (
               <img
                 src={anime.coverImage?.extraLarge || anime.coverImage?.large}
@@ -593,18 +704,18 @@ function AnimeDetails() {
               )}
             </div>
 
-            <h1 className="mt-3 text-2xl font-black leading-tight text-white sm:text-3xl md:text-4xl">
+            <h1 className="mt-3 wrap-break-words text-2xl font-black leading-tight text-white sm:text-3xl md:text-4xl">
               {title}
             </h1>
 
             {anime.title?.romaji && anime.title.romaji !== title && (
-              <p className="mt-2 text-sm text-gray-400">
+              <p className="mt-2 wrap-break-words text-sm text-gray-400">
                 {anime.title.romaji}
               </p>
             )}
 
             {anime.title?.native && (
-              <p className="mt-1 text-sm text-gray-500">
+              <p className="mt-1 wrap-break-words text-sm text-gray-500">
                 {anime.title.native}
               </p>
             )}
@@ -627,53 +738,87 @@ function AnimeDetails() {
               </span>
             </div>
 
-            <div className="mt-6 flex flex-wrap gap-2">
+            {!checkingEntry && currentEntry && (
+              <div className="mt-4">
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-green-500/20 bg-green-500/10 px-3 py-2 text-[11px] font-semibold text-green-400">
+                  <Check size={13} />
+                  {isInWatchlist
+                    ? 'Already in Watchlist'
+                    : `In My Collection · ${currentEntry.status}`}
+                </span>
+              </div>
+            )}
+
+            {/* Action buttons */}
+            <div className="mt-5 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+
               <button
                 type="button"
-                onClick={addToCollection}
-                disabled={saving || added}
-                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-xs font-bold transition ${
-                  added
-                    ? 'border border-green-500/20 bg-green-500/10 text-green-400'
-                    : 'bg-linear-to-r from-[#e50914] to-[#a5000a] text-white shadow-lg shadow-red-950/30 hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60'
-                }`}
+                onClick={addToWatchlist}
+                disabled={saving || checkingEntry}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-blue-500/25 bg-blue-500/10 px-4 py-2.5 text-xs font-bold text-blue-300 transition hover:bg-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {saving ? (
+                {saving && savingAction === 'watchlist' ? (
                   <Loader2 size={15} className="animate-spin" />
-                ) : added ? (
-                  <Check size={15} />
                 ) : (
-                  <Plus size={15} />
+                  <Bookmark size={15} />
                 )}
 
-                {saving
-                  ? 'Adding Franchise...'
-                  : added
-                    ? 'Added to Collection'
-                    : 'Add Franchise to Collection'}
+                Add Franchise to Watchlist
               </button>
 
               <button
                 type="button"
-                onClick={() => navigate('/collection')}
-                className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-semibold text-gray-200 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-white"
+                onClick={() => saveSelectedAnime('Watching')}
+                disabled={saving || checkingEntry}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-linear-to-r from-[#e50914] to-[#a5000a] px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-red-950/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <PlayCircle size={15} />
-                My Collection
+                {saving && savingAction === 'watching' ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : (
+                  <PlayCircle size={15} />
+                )}
+
+                Move to Watching
               </button>
+
+              <button
+                type="button"
+                onClick={() => saveSelectedAnime('Planning')}
+                disabled={saving || checkingEntry}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-semibold text-gray-200 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {saving && savingAction === 'collection' ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : (
+                  <Library size={15} />
+                )}
+
+                Move to Collection
+              </button>
+
             </div>
 
             {message && (
-              <p
-                className={`mt-3 text-xs ${
+              <div
+                className={`mt-4 rounded-lg border px-3 py-2.5 text-xs leading-5 ${
                   messageType === 'error'
-                    ? 'text-red-400'
-                    : 'text-green-400'
+                    ? 'border-red-500/20 bg-red-500/10 text-red-400'
+                    : 'border-green-500/20 bg-green-500/10 text-green-400'
                 }`}
               >
                 {message}
-              </p>
+              </div>
             )}
+
+            <button
+              type="button"
+              onClick={() => navigate('/collection')}
+              className="mt-4 inline-flex min-h-10 items-center gap-2 self-start text-xs font-semibold text-gray-400 transition hover:text-white"
+            >
+              <PlayCircle size={15} />
+              View My Collection
+            </button>
           </div>
         </div>
       </section>
@@ -681,29 +826,29 @@ function AnimeDetails() {
       {/* Related anime and franchise */}
       <section className="overflow-hidden rounded-2xl border border-white/8 bg-[#0e0f14]">
 
-        <div className="flex items-center justify-between border-b border-white/8 px-4 py-4 sm:px-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-linear-to-br from-[#e50914]/20 to-transparent text-red-400">
+        <div className="flex flex-col gap-3 border-b border-white/8 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-[#e50914]/20 to-transparent text-red-400">
               <Film size={18} />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <h2 className="text-sm font-bold text-white">
                 Related Anime & Franchise
               </h2>
-              <p className="mt-0.5 text-[10px] text-gray-500">
+              <p className="mt-0.5 text-[10px] leading-5 text-gray-500">
                 Seasons, sequels, prequels and other related entries
               </p>
             </div>
           </div>
 
-          <span className="rounded-md border border-white/8 bg-white/5 px-2 py-1 text-[10px] text-gray-400">
+          <span className="self-start rounded-md border border-white/8 bg-white/5 px-2 py-1 text-[10px] text-gray-400 sm:self-auto">
             {relatedAnime.length} Entries
           </span>
         </div>
 
         {relatedAnime.length > 0 ? (
-          <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 p-3 sm:grid-cols-3 sm:p-4 md:grid-cols-4 lg:grid-cols-5">
             {relatedAnime.map((edge) => {
               const related = edge.node
 
@@ -895,7 +1040,7 @@ function ErrorScreen({ message, onBack }) {
       <button
         type="button"
         onClick={onBack}
-        className="mt-5 inline-flex items-center gap-2 rounded-lg bg-linear-to-r from-[#e50914] to-[#a5000a] px-4 py-2.5 text-xs font-semibold text-white transition hover:brightness-110"
+        className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-lg bg-linear-to-r from-[#e50914] to-[#a5000a] px-4 py-2.5 text-xs font-semibold text-white transition hover:brightness-110"
       >
         <ArrowLeft size={15} />
         Go Back
