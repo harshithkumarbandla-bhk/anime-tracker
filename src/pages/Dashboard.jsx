@@ -3,16 +3,18 @@ import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import {
   Play,
-  Plus,
   Star,
   Flame,
   TrendingUp,
   Award,
   Compass,
-  Loader2,
   AlertCircle,
   ChevronLeft,
   ChevronRight,
+  ArrowRight,
+  Sparkles,
+  Tv,
+  RotateCw,
 } from 'lucide-react'
 
 const ANILIST_API = 'https://graphql.anilist.co'
@@ -62,105 +64,509 @@ query {
 `
 
 function getTitle(anime) {
-  return anime.title?.english || anime.title?.romaji || 'Unknown Anime'
+  return anime?.title?.english || anime?.title?.romaji || 'Unknown Anime'
 }
 
-function AnimeCard({ anime, rank }) {
-  const image =
-    anime.coverImage?.extraLarge ||
-    anime.coverImage?.large
+function getPoster(anime) {
+  return anime?.coverImage?.extraLarge || anime?.coverImage?.large || ''
+}
 
+/* --------------------------------------------------
+   THEME STYLES
+-------------------------------------------------- */
+
+const DASHBOARD_STYLES = `
+.dashboard-page {
+  --dash-bg: #f5f6fa;
+  --dash-surface: #ffffff;
+  --dash-raised: #f0f1f5;
+  --dash-card: #ffffff;
+  --dash-text: #191b26;
+  --dash-muted: #555b6b;
+  --dash-subtle: #777e8e;
+  --dash-border: #e4e6ed;
+  --dash-accent: #d71925;
+  --dash-accent-soft: #fff0f1;
+  --dash-shadow: 0 12px 35px rgba(25,30,50,.07);
+  min-width: 0;
+  color: var(--dash-text);
+}
+
+html[data-theme="light"] .dashboard-page {
+  --dash-bg: #f5f6fa;
+  --dash-surface: #ffffff;
+  --dash-raised: #f0f1f5;
+  --dash-card: #ffffff;
+  --dash-text: #191b26;
+  --dash-muted: #555b6b;
+  --dash-subtle: #777e8e;
+  --dash-border: #e4e6ed;
+  --dash-accent: #d71925;
+  --dash-accent-soft: #fff0f1;
+  --dash-shadow: 0 12px 35px rgba(25,30,50,.07);
+}
+
+html[data-theme="dark"] .dashboard-page {
+  --dash-bg: #08090d;
+  --dash-surface: #11131b;
+  --dash-raised: #1b1e29;
+  --dash-card: #141722;
+  --dash-text: #f4f4f5;
+  --dash-muted: #b0b3bf;
+  --dash-subtle: #858a99;
+  --dash-border: #292c38;
+  --dash-accent: #ff4554;
+  --dash-accent-soft: #30151b;
+  --dash-shadow: 0 15px 40px rgba(0,0,0,.22);
+}
+
+html[data-theme="red"] .dashboard-page {
+  --dash-bg: #fff5f6;
+  --dash-surface: #ffffff;
+  --dash-raised: #fff0f1;
+  --dash-card: #ffffff;
+  --dash-text: #35151b;
+  --dash-muted: #76545b;
+  --dash-subtle: #98767d;
+  --dash-border: #f1d9dd;
+  --dash-accent: #e11d36;
+  --dash-accent-soft: #fff0f2;
+  --dash-shadow: 0 12px 35px rgba(120,20,40,.07);
+}
+
+.dashboard-page,
+.dashboard-page * {
+  box-sizing: border-box;
+}
+
+.dashboard-page .dash-surface {
+  background: var(--dash-surface) !important;
+}
+
+.dashboard-page .dash-raised {
+  background: var(--dash-raised) !important;
+}
+
+.dashboard-page .dash-text {
+  color: var(--dash-text) !important;
+}
+
+.dashboard-page .dash-muted {
+  color: var(--dash-muted) !important;
+}
+
+.dashboard-page .dash-subtle {
+  color: var(--dash-subtle) !important;
+}
+
+.dashboard-page .dash-accent {
+  color: var(--dash-accent) !important;
+}
+
+.dashboard-page .dash-border {
+  border-color: var(--dash-border) !important;
+}
+
+.dashboard-page .dash-accent-surface {
+  background: var(--dash-accent-soft) !important;
+}
+
+.dashboard-page .dash-button {
+  background: var(--dash-accent) !important;
+  color: #ffffff !important;
+}
+
+.dashboard-page .dash-button-secondary {
+  background: var(--dash-surface) !important;
+  color: var(--dash-text) !important;
+  border: 1px solid var(--dash-border) !important;
+}
+
+.dashboard-page .dash-button-secondary:hover {
+  border-color: var(--dash-accent) !important;
+  background: var(--dash-accent-soft) !important;
+}
+
+/* ANIME CARDS */
+
+.dashboard-page .dash-anime-card {
+  color: var(--dash-text);
+  transition: transform .25s ease, box-shadow .25s ease;
+}
+
+.dashboard-page .dash-anime-card:hover {
+  transform: translateY(-4px);
+}
+
+.dashboard-page .dash-anime-card:focus-visible {
+  outline: 2px solid var(--dash-accent);
+  outline-offset: 4px;
+}
+
+.dashboard-page .dash-poster {
+  background: var(--dash-raised);
+  border: 1px solid var(--dash-border);
+}
+
+.dashboard-page .dash-poster-image {
+  transition: transform .45s ease;
+}
+
+.dashboard-page .dash-anime-card:hover .dash-poster-image {
+  transform: scale(1.045);
+}
+
+/* RANK AND RATING BADGES */
+
+.dashboard-page .dash-rank,
+.dashboard-page .dash-rating {
+  background: var(--dash-surface) !important;
+  color: var(--dash-text) !important;
+  border: 1px solid var(--dash-border) !important;
+  box-shadow: 0 2px 8px rgba(0,0,0,.08);
+}
+
+/* WIDE TOP 5 CARD */
+
+.dashboard-page .dash-featured {
+  display: grid;
+  grid-template-columns: minmax(155px, 235px) minmax(0, 1fr);
+  align-items: stretch;
+  overflow: hidden;
+  background: var(--dash-surface) !important;
+  border: 1px solid var(--dash-border) !important;
+  border-radius: 18px;
+  box-shadow: var(--dash-shadow);
+  min-height: 330px;
+}
+
+.dashboard-page .dash-featured-image {
+  position: relative;
+  width: 100%;
+  min-height: 330px;
+  overflow: hidden;
+  background: var(--dash-raised);
+}
+
+.dashboard-page .dash-featured-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.dashboard-page .dash-featured-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  padding: 28px 32px;
+  background: var(--dash-surface) !important;
+  color: var(--dash-text) !important;
+}
+
+.dashboard-page .dash-featured-content h2 {
+  color: var(--dash-text) !important;
+}
+
+.dashboard-page .dash-featured-content p,
+.dashboard-page .dash-featured-content .dash-meta {
+  color: var(--dash-muted) !important;
+}
+
+.dashboard-page .dash-featured-controls button {
+  color: var(--dash-text) !important;
+  background: var(--dash-surface) !important;
+  border: 1px solid var(--dash-border) !important;
+}
+
+.dashboard-page .dash-featured-controls button:hover {
+  border-color: var(--dash-accent) !important;
+  color: var(--dash-accent) !important;
+}
+
+/* FEATURED VIEW DETAILS BUTTON */
+
+.dashboard-page .dash-featured-actions {
+  display: flex;
+  align-items: center;
+  margin-top: 20px;
+}
+
+.dashboard-page .dash-featured-actions a {
+  display: inline-flex;
+  width: fit-content;
+  min-width: 145px;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 10px 20px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* HORIZONTAL SCROLL */
+
+.dashboard-page .dash-row {
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+  overscroll-behavior-x: contain;
+}
+
+.dashboard-page .dash-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* SKELETON - MATCH OTHER PAGES */
+
+.dashboard-page .dash-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--dash-raised);
+  isolation: isolate;
+}
+
+.dashboard-page .dash-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--dash-border),
+    transparent
+  );
+  animation: dashShimmer 1.45s ease-in-out infinite;
+}
+
+@keyframes dashShimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* MOBILE */
+
+@media (max-width: 639px) {
+  .dashboard-page .dash-featured {
+    grid-template-columns: 112px minmax(0, 1fr);
+    min-height: 0;
+    border-radius: 14px;
+  }
+
+  .dashboard-page .dash-featured-image {
+    min-height: 0;
+    height: auto;
+    aspect-ratio: 2 / 3;
+    align-self: start;
+  }
+
+  .dashboard-page .dash-featured-image img {
+    object-fit: cover;
+    object-position: center top;
+  }
+
+  .dashboard-page .dash-featured-content {
+    padding: 13px 12px;
+    justify-content: flex-start;
+  }
+
+  .dashboard-page .dash-featured-content h2 {
+    font-size: 17px;
+    line-height: 1.25;
+  }
+
+  .dashboard-page .dash-featured-content p {
+    font-size: 11px;
+    line-height: 1.55;
+    margin-top: 8px;
+  }
+
+  .dashboard-page .dash-featured-content .dash-meta {
+    margin-top: 8px;
+    gap: 5px 9px;
+    font-size: 10px;
+  }
+
+  .dashboard-page .dash-featured-content .dash-featured-actions {
+    margin-top: 12px;
+  }
+
+  .dashboard-page .dash-featured-content .dash-featured-actions a {
+    width: 100%;
+    min-width: 0;
+    min-height: 36px;
+    padding: 8px 10px;
+    font-size: 10px;
+  }
+
+  .dashboard-page .dash-featured-content .dash-featured-controls {
+    margin-top: 12px;
+  }
+
+  .dashboard-page .dash-featured-content .dash-featured-controls button {
+    width: 27px;
+    height: 27px;
+  }
+
+  .dashboard-page .dash-anime-card:hover {
+    transform: none;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 900px) {
+  .dashboard-page .dash-featured {
+    grid-template-columns: 190px minmax(0, 1fr);
+    min-height: 290px;
+  }
+
+  .dashboard-page .dash-featured-image {
+    min-height: 290px;
+  }
+
+  .dashboard-page .dash-featured-content {
+    padding: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-page .dash-skeleton::after {
+    animation: none;
+  }
+
+  .dashboard-page *,
+  .dashboard-page *::before,
+  .dashboard-page *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+`
+
+/* --------------------------------------------------
+   POSTER FALLBACK
+-------------------------------------------------- */
+
+function PosterFallback() {
   return (
-    <div className="group min-w-0">
-      <NavLink to={`/anime/${anime.id}`} className="block">
-        <div className="relative overflow-hidden rounded-xl border border-white/[0.07] bg-[#171820]">
-          {image ? (
-            <img
-              src={image}
-              alt={getTitle(anime)}
-              loading="lazy"
-              className="aspect-3/4 w-full object-cover transition-transform duration-500 group-hover:scale-105"
-            />
-          ) : (
-            <div className="flex aspect-3/4 items-center justify-center text-xs text-gray-500">
-              No poster available
-            </div>
-          )}
-
-          {rank && (
-            <div className="absolute left-2 top-2 rounded-md border border-white/10 bg-black/75 px-2 py-1 text-[10px] font-bold text-white backdrop-blur">
-              #{rank}
-            </div>
-          )}
-
-          {anime.averageScore > 0 && (
-            <div className="absolute bottom-2 right-2 flex items-center gap-1 rounded-md bg-black/85 px-2 py-1 text-[11px] font-semibold text-yellow-400 backdrop-blur">
-              <Star size={11} fill="currentColor" />
-              {(anime.averageScore / 10).toFixed(1)}
-            </div>
-          )}
-
-          <div className="absolute inset-0 hidden items-end bg-linear-to-t from-black/90 via-black/20 to-transparent p-2 opacity-0 transition-opacity duration-300 group-hover:opacity-100 sm:flex">
-            <span className="flex w-full items-center justify-center gap-1.5 rounded-md bg-[#e50914] py-2 text-[11px] font-semibold text-white">
-              <Play size={12} fill="currentColor" />
-              View Details
-            </span>
-          </div>
-        </div>
-
-        <h3 className="mt-2 line-clamp-2 min-h-9 text-xs font-semibold leading-4 text-gray-200 transition-colors group-hover:text-[#ff454e] sm:text-sm sm:leading-5">
-          {getTitle(anime)}
-        </h3>
-
-        <p className="mt-1 truncate text-[10px] text-gray-500 sm:text-xs">
-          {anime.seasonYear || 'Anime'}
-          {anime.format ? ` • ${anime.format}` : ''}
-        </p>
-      </NavLink>
+    <div className="dash-raised flex aspect-3/4 w-full items-center justify-center">
+      <div className="flex flex-col items-center gap-2">
+        <Tv size={25} className="dash-subtle" />
+        <span className="dash-subtle text-[10px]">No poster available</span>
+      </div>
     </div>
   )
 }
 
+/* --------------------------------------------------
+   ANIME CARD
+-------------------------------------------------- */
 
-function AnimeSection({ title, subtitle, icon: Icon, animeList }) {
-  if (!animeList?.length) return null
+function AnimeCard({ anime, rank }) {
+  const [imageFailed, setImageFailed] = useState(false)
+  const image = getPoster(anime)
 
   return (
-    <section className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-red-500/15 bg-red-500/10">
-            <Icon size={18} className="text-[#ff454e]" />
-          </div>
+    <NavLink
+      to={`/anime/${anime.id}`}
+      className="dash-anime-card group block min-w-0 rounded-xl"
+      aria-label={`View ${getTitle(anime)}`}
+    >
+      <div className="dash-poster relative aspect-3/4 overflow-hidden rounded-xl">
+        {image && !imageFailed ? (
+          <img
+            src={image}
+            alt={getTitle(anime)}
+            loading="lazy"
+            decoding="async"
+            onError={() => setImageFailed(true)}
+            className="dash-poster-image h-full w-full object-cover"
+          />
+        ) : (
+          <PosterFallback />
+        )}
 
-          <div className="min-w-0">
-            <h2 className="text-sm font-bold text-white sm:text-lg">
-              {title}
-            </h2>
-            <p className="mt-0.5 text-[10px] text-gray-500 sm:text-xs">
-              {subtitle}
-            </p>
-          </div>
+        {rank && (
+          <span className="dash-rank absolute left-2 top-2 rounded-md px-2 py-1 text-[10px] font-bold">
+            #{rank}
+          </span>
+        )}
+
+        {anime.averageScore > 0 && (
+          <span className="dash-rating absolute bottom-2 right-2 flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold">
+            <Star size={11} fill="currentColor" className="text-yellow-500" />
+            {(anime.averageScore / 10).toFixed(1)}
+          </span>
+        )}
+
+        <div className="absolute inset-0 hidden items-center justify-center bg-black/35 opacity-0 transition-opacity duration-300 group-hover:opacity-100 sm:flex">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-black">
+            <Play size={17} fill="currentColor" />
+          </span>
         </div>
-
-        <NavLink
-          to="/explore"
-          className="shrink-0 text-[10px] font-semibold text-[#ff454e] transition hover:text-red-300 sm:text-xs"
-        >
-          Explore More →
-        </NavLink>
       </div>
 
-      <div className="flex gap-3 overflow-x-auto overflow-y-hidden pb-3 snap-x snap-mandatory touch-pan-x overscroll-x-contain scrollbar-hide sm:gap-4">
-        {animeList.slice(0, 15).map((anime, index) => (
+      <div className="mt-2.5 min-w-0 px-0.5">
+        <h3 className="dash-text line-clamp-2 text-xs font-semibold leading-5 sm:text-sm">
+          {getTitle(anime)}
+        </h3>
+
+        <div className="dash-subtle mt-1 flex items-center gap-1.5 overflow-hidden text-[10px] sm:text-xs">
+          <span className="shrink-0">
+            {anime.seasonYear || 'Anime'}
+          </span>
+          {anime.format && (
+            <>
+              <span>·</span>
+              <span className="truncate">{anime.format}</span>
+            </>
+          )}
+        </div>
+      </div>
+    </NavLink>
+  )
+}
+
+/* --------------------------------------------------
+   SKELETONS
+-------------------------------------------------- */
+
+function AnimeCardSkeleton() {
+  return (
+    <div className="min-w-0">
+      <div className="dash-skeleton aspect-3/4 rounded-xl" />
+      <div className="dash-skeleton mt-3 h-3 w-4/5 rounded" />
+      <div className="dash-skeleton mt-2 h-2.5 w-2/5 rounded" />
+    </div>
+  )
+}
+
+function AnimeSectionSkeleton() {
+  return (
+    <section className="space-y-4">
+      <div className="flex items-center gap-3">
+        <div className="dash-skeleton h-10 w-10 rounded-xl" />
+        <div className="flex-1 space-y-2">
+          <div className="dash-skeleton h-4 w-36 rounded" />
+          <div className="dash-skeleton h-3 w-48 max-w-full rounded" />
+        </div>
+      </div>
+
+      <div className="flex gap-3 overflow-hidden sm:gap-4">
+        {Array.from({ length: 6 }).map((_, index) => (
           <div
-            key={anime.id}
-            className="w-[42%] min-w-[42%] snap-start sm:w-[30%] sm:min-w-[30%] md:w-[23%] md:min-w-[23%] lg:w-[18%] lg:min-w-[18%] xl:w-[15%] xl:min-w-[15%]"
+            key={index}
+            className="w-[39%] min-w-[39%] sm:w-[24%] sm:min-w-[24%] md:w-[19%] md:min-w-[19%] lg:w-[15%] lg:min-w-[15%]"
           >
-            <AnimeCard
-              anime={anime}
-              rank={index + 1}
-            />
+            <AnimeCardSkeleton />
           </div>
         ))}
       </div>
@@ -168,18 +574,385 @@ function AnimeSection({ title, subtitle, icon: Icon, animeList }) {
   )
 }
 
+/* --------------------------------------------------
+   SECTION HEADING
+-------------------------------------------------- */
+
+function SectionHeading({ title, subtitle, icon: Icon }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="dash-accent-surface flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+          <Icon size={19} className="dash-accent" />
+        </div>
+
+        <div className="min-w-0">
+          <h2 className="dash-text text-base font-bold tracking-tight sm:text-lg">
+            {title}
+          </h2>
+          <p className="dash-muted mt-0.5 text-[10px] sm:text-xs">
+            {subtitle}
+          </p>
+        </div>
+      </div>
+
+      <NavLink
+        to="/explore"
+        className="dash-accent flex shrink-0 items-center gap-1 text-[11px] font-semibold sm:text-xs"
+      >
+        View all
+        <ArrowRight size={14} />
+      </NavLink>
+    </div>
+  )
+}
+
+/* --------------------------------------------------
+   ANIME SECTION
+-------------------------------------------------- */
+
+function AnimeSection({ title, subtitle, icon: Icon, animeList }) {
+  const [scrollPosition, setScrollPosition] = useState(0)
+  const [maxScroll, setMaxScroll] = useState(false)
+
+  const rowId = `anime-row-${title.toLowerCase().replaceAll(' ', '-')}`
+
+  function updateScrollState(element) {
+    if (!element) return
+
+    setScrollPosition(element.scrollLeft)
+    setMaxScroll(
+      element.scrollWidth - element.clientWidth - element.scrollLeft > 5,
+    )
+  }
+
+  function scrollRow(direction) {
+    const element = document.getElementById(rowId)
+    if (!element) return
+
+    element.scrollBy({
+      left: direction * Math.max(element.clientWidth * 0.8, 220),
+      behavior: 'smooth',
+    })
+  }
+
+  if (!animeList?.length) return null
+
+  return (
+    <section className="space-y-4">
+      <SectionHeading title={title} subtitle={subtitle} icon={Icon} />
+
+      <div className="group/row relative">
+        <div
+          id={rowId}
+          className="dash-row flex snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden pb-3 sm:gap-4"
+          onScroll={(event) => updateScrollState(event.currentTarget)}
+        >
+          {animeList.slice(0, 15).map((anime, index) => (
+            <div
+              key={anime.id}
+              className="w-[39%] min-w-[39%] snap-start sm:w-[24%] sm:min-w-[24%] md:w-[19%] md:min-w-[19%] lg:w-[15%] lg:min-w-[15%] xl:w-[13%] xl:min-w-[13%]"
+            >
+              <AnimeCard anime={anime} rank={index + 1} />
+            </div>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => scrollRow(-1)}
+          aria-label={`Scroll ${title} left`}
+          className="dash-surface dash-border absolute -left-3 top-[35%] z-10 hidden h-10 w-10 items-center justify-center rounded-full border shadow-lg md:flex"
+          style={{
+            opacity: scrollPosition > 5 ? 1 : 0,
+            pointerEvents: scrollPosition > 5 ? 'auto' : 'none',
+          }}
+        >
+          <ChevronLeft size={19} className="dash-text" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => scrollRow(1)}
+          aria-label={`Scroll ${title} right`}
+          className="dash-surface dash-border absolute -right-3 top-[35%] z-10 hidden h-10 w-10 items-center justify-center rounded-full border shadow-lg md:flex"
+          style={{
+            opacity: maxScroll ? 1 : 0,
+            pointerEvents: maxScroll ? 'auto' : 'none',
+          }}
+        >
+          <ChevronRight size={19} className="dash-text" />
+        </button>
+      </div>
+    </section>
+  )
+}
+
+/* --------------------------------------------------
+   FEATURED TOP 5
+-------------------------------------------------- */
+
+function FeaturedHero({ animeList }) {
+  const [featuredIndex, setFeaturedIndex] = useState(0)
+
+  const featuredAnime = animeList.slice(0, 5)
+  const featured = featuredAnime[featuredIndex]
+
+  useEffect(() => {
+    if (featuredAnime.length < 2) return
+
+    const interval = setInterval(() => {
+      setFeaturedIndex((current) => (
+        current + 1
+      ) % featuredAnime.length)
+    }, 6500)
+
+    return () => clearInterval(interval)
+  }, [featuredAnime.length])
+
+  function showPrevious() {
+    setFeaturedIndex((current) =>
+      (current - 1 + featuredAnime.length) % featuredAnime.length,
+    )
+  }
+
+  function showNext() {
+    setFeaturedIndex((current) =>
+      (current + 1) % featuredAnime.length,
+    )
+  }
+
+  if (!featured) return null
+
+  const poster = getPoster(featured)
+
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <div className="dash-accent flex items-center gap-2 text-[10px] font-bold tracking-[.18em]">
+            <Flame size={14} />
+            FEATURED PICKS
+          </div>
+
+          <h2 className="dash-text mt-1 text-lg font-bold sm:text-xl">
+            Top 5 Trending Anime
+          </h2>
+        </div>
+
+        <span className="dash-muted text-xs font-medium">
+          {featuredIndex + 1} / {featuredAnime.length}
+        </span>
+      </div>
+
+      <div className="dash-featured">
+        <FeaturedPoster
+          key={featured.id}
+          poster={poster}
+          title={getTitle(featured)}
+        />
+
+        <div className="dash-featured-content">
+          <div className="dash-accent-surface mb-3 flex w-fit items-center gap-2 rounded-full px-3 py-1.5 text-[10px] font-bold">
+            <Flame size={13} />
+            TRENDING #{featuredIndex + 1}
+          </div>
+
+          <h2 className="text-xl font-black leading-tight tracking-tight sm:text-2xl lg:text-3xl">
+            {getTitle(featured)}
+          </h2>
+
+          <div className="dash-meta mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
+            {featured.seasonYear && <span>{featured.seasonYear}</span>}
+            {featured.format && <span>{featured.format}</span>}
+            {featured.episodes && <span>{featured.episodes} Episodes</span>}
+
+            {featured.averageScore > 0 && (
+              <span className="flex items-center gap-1 font-bold text-yellow-600">
+                <Star size={13} fill="currentColor" />
+                {(featured.averageScore / 10).toFixed(1)}
+              </span>
+            )}
+          </div>
+
+          <p className="dash-muted mt-3 line-clamp-3 text-xs leading-6 sm:text-sm">
+            {featured.description
+              ? featured.description.replace(/<[^>]*>/g, '')
+              : 'Discover this anime and explore its story.'}
+          </p>
+
+          {/* Only one action: View Details */}
+          <div className="dash-featured-actions">
+            <NavLink
+              to={`/anime/${featured.id}`}
+              className="dash-button transition hover:brightness-110"
+            >
+              View Details
+              <ArrowRight size={15} />
+            </NavLink>
+          </div>
+
+          <div className="dash-featured-controls mt-5 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={showPrevious}
+              aria-label="Previous featured anime"
+              className="flex h-8 w-8 items-center justify-center rounded-full"
+            >
+              <ChevronLeft size={17} />
+            </button>
+
+            <div className="flex items-center gap-1.5">
+              {featuredAnime.map((anime, index) => (
+                <button
+                  key={anime.id}
+                  type="button"
+                  onClick={() => setFeaturedIndex(index)}
+                  aria-label={`Show ${getTitle(anime)}`}
+                  aria-current={featuredIndex === index ? 'true' : undefined}
+                  className="h-2 rounded-full transition-all"
+                  style={{
+                    width: featuredIndex === index ? 22 : 7,
+                    background: featuredIndex === index
+                      ? 'var(--dash-accent)'
+                      : 'var(--dash-border)',
+                    border: 0,
+                  }}
+                />
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={showNext}
+              aria-label="Next featured anime"
+              className="flex h-8 w-8 items-center justify-center rounded-full"
+            >
+              <ChevronRight size={17} />
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function FeaturedPoster({ poster, title }) {
+  const [imageFailed, setImageFailed] = useState(false)
+
+  return (
+    <div className="dash-featured-image">
+      {poster && !imageFailed ? (
+        <img
+          src={poster}
+          alt={title}
+          fetchPriority="high"
+          onError={() => setImageFailed(true)}
+        />
+      ) : (
+        <div className="dash-raised flex h-full min-h-50 items-center justify-center">
+          <div className="flex flex-col items-center gap-2">
+            <Tv size={30} className="dash-subtle" />
+            <span className="dash-subtle text-xs">
+              Poster unavailable
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* --------------------------------------------------
+   HERO SKELETON
+-------------------------------------------------- */
+
+function HeroSkeleton() {
+  return (
+    <div className="dash-surface overflow-hidden rounded-2xl border dash-border">
+      <div className="grid grid-cols-[112px_minmax(0,1fr)] sm:grid-cols-[190px_minmax(0,1fr)]">
+        <div className="dash-skeleton aspect-2/3 sm:aspect-auto sm:min-h-72.5" />
+        <div className="space-y-4 p-4 sm:p-7">
+          <div className="dash-skeleton h-5 w-28 rounded-full" />
+          <div className="dash-skeleton h-8 w-4/5 rounded" />
+          <div className="dash-skeleton h-3 w-2/5 rounded" />
+          <div className="dash-skeleton h-3 w-full rounded" />
+          <div className="dash-skeleton h-3 w-4/5 rounded" />
+          <div className="dash-skeleton mt-5 h-10 w-32 rounded-xl" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* --------------------------------------------------
+   ERROR STATE
+-------------------------------------------------- */
+
+function DashboardError({ error, onRetry }) {
+  return (
+    <div className="dash-surface flex min-h-[45vh] flex-col items-center justify-center rounded-2xl border dash-border px-4 text-center">
+      <div className="dash-accent-surface flex h-14 w-14 items-center justify-center rounded-2xl">
+        <AlertCircle size={27} className="dash-accent" />
+      </div>
+
+      <h2 className="dash-text mt-5 text-xl font-bold">
+        Something went wrong
+      </h2>
+
+      <p className="dash-muted mt-2 max-w-md text-sm leading-6">
+        {error}
+      </p>
+
+      <button
+        type="button"
+        onClick={onRetry}
+        className="dash-button mt-6 inline-flex items-center gap-2 rounded-xl px-5 py-3 text-xs font-bold"
+      >
+        <RotateCw size={15} />
+        Try Again
+      </button>
+    </div>
+  )
+}
+
+function DashboardEmpty({ onRetry }) {
+  return (
+    <div className="dash-surface flex flex-col items-center justify-center rounded-2xl border dash-border p-8 text-center">
+      <div className="dash-accent-surface flex h-14 w-14 items-center justify-center rounded-2xl">
+        <Tv size={26} className="dash-accent" />
+      </div>
+
+      <h2 className="dash-text mt-5 text-lg font-bold">
+        Nothing to discover right now
+      </h2>
+
+      <p className="dash-muted mt-2 max-w-sm text-xs leading-6">
+        We couldn't find any anime recommendations. Try refreshing the data.
+      </p>
+
+      <button
+        type="button"
+        onClick={onRetry}
+        className="dash-button mt-5 rounded-xl px-5 py-3 text-xs font-bold"
+      >
+        Refresh Recommendations
+      </button>
+    </div>
+  )
+}
+
+/* --------------------------------------------------
+   DASHBOARD
+-------------------------------------------------- */
 
 function Dashboard() {
   const [trending, setTrending] = useState([])
   const [popular, setPopular] = useState([])
   const [topRated, setTopRated] = useState([])
-  const [featuredIndex, setFeaturedIndex] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retryCount, setRetryCount] = useState(0)
-
-  const featuredAnime = trending.slice(0, 5)
-  const featured = featuredAnime[featuredIndex]
 
   useEffect(() => {
     let isMounted = true
@@ -201,7 +974,7 @@ function Dashboard() {
 
         if (!response.ok || result.errors) {
           throw new Error(
-            result.errors?.[0]?.message || 'Unable to load anime.'
+            result.errors?.[0]?.message || 'Unable to load anime.',
           )
         }
 
@@ -214,11 +987,14 @@ function Dashboard() {
         setTrending(result.data.trending?.media || [])
         setPopular(result.data.popular?.media || [])
         setTopRated(result.data.topRated?.media || [])
-        setFeaturedIndex(0)
         setError('')
       } catch (err) {
         if (isMounted && err.name !== 'AbortError') {
-          setError(err.message || 'Something went wrong.')
+          setError(
+            err.message?.includes('Failed to fetch')
+              ? 'Unable to connect to AniList. Please check your internet connection.'
+              : err.message || 'Something went wrong while loading anime.',
+          )
         }
       } finally {
         if (isMounted) {
@@ -235,264 +1011,149 @@ function Dashboard() {
     }
   }, [retryCount])
 
-  useEffect(() => {
-    if (featuredAnime.length < 2) return
-
-    const interval = setInterval(() => {
-      setFeaturedIndex((current) =>
-        (current + 1) % featuredAnime.length
-      )
-    }, 5000)
-
-    return () => clearInterval(interval)
-  }, [featuredAnime.length])
-
-  function showPreviousAnime() {
-    if (!featuredAnime.length) return
-
-    setFeaturedIndex((current) =>
-      (current - 1 + featuredAnime.length) % featuredAnime.length
-    )
-  }
-
-  function showNextAnime() {
-    if (!featuredAnime.length) return
-
-    setFeaturedIndex((current) =>
-      (current + 1) % featuredAnime.length
-    )
-  }
-
   function handleRetry() {
     setError('')
     setLoading(true)
     setRetryCount((current) => current + 1)
   }
 
-  if (loading) {
-    return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4">
-        <Loader2 size={34} className="animate-spin text-[#e50914]" />
-        <p className="text-xs font-medium tracking-wide text-gray-400">
-          DISCOVERING AMAZING ANIME...
-        </p>
-      </div>
-    )
-  }
-
-  if (error && !trending.length) {
-    return (
-      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 text-center">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-red-500/20 bg-red-500/10">
-          <AlertCircle size={24} className="text-red-400" />
-        </div>
-
-        <h2 className="text-lg font-bold text-white">
-          Unable to load anime
-        </h2>
-
-        <p className="max-w-md text-xs text-gray-400">{error}</p>
-
-        <button
-          type="button"
-          onClick={handleRetry}
-          className="rounded-lg bg-[#e50914] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-red-600"
-        >
-          Try Again
-        </button>
-      </div>
-    )
-  }
+  const hasAnime =
+    trending.length > 0 ||
+    popular.length > 0 ||
+    topRated.length > 0
 
   return (
-    <div className="space-y-8 pb-10 sm:space-y-10">
+    <>
+      <style>{DASHBOARD_STYLES}</style>
 
-      {/* FEATURED ANIME BANNER */}
-      {featured && (
-        <section className="relative -mx-3 -mt-3 min-h-122.5 overflow-hidden bg-[#101116] sm:-mx-5 sm:-mt-5 md:-mx-7 md:-mt-7 lg:-mx-8 lg:-mt-8 md:min-h-130">
+      <main className="dashboard-page min-w-0 space-y-8 pb-10 sm:space-y-10">
+        {/* INTRODUCTION */}
 
-          <img
-            key={featured.id}
-            src={
-              featured.bannerImage ||
-              featured.coverImage?.extraLarge ||
-              featured.coverImage?.large
-            }
-            alt={getTitle(featured)}
-            className="absolute inset-0 h-full w-full object-cover object-center"
-          />
-
-          <div className="absolute inset-0 bg-linear-to-t from-[#08090d] via-[#08090d]/75 to-black/20 sm:bg-linear-to-r sm:from-[#08090d] sm:via-[#08090d]/85 sm:to-transparent" />
-
-          <div className="absolute inset-0 bg-linear-to-b from-black/20 to-transparent" />
-
-          <div
-            key={`content-${featured.id}`}
-            className="relative flex min-h-122.5 max-w-3xl flex-col justify-end px-4 pb-24 pt-24 sm:min-h-130 sm:p-8 sm:pb-24 md:p-12"
-          >
-            <div className="mb-3 flex w-fit items-center gap-2 rounded-full border border-red-500/30 bg-red-500/15 px-3 py-1.5 text-[10px] font-bold tracking-wide text-red-300 backdrop-blur">
-              <Flame size={13} />
-              TOP TRENDING #{featuredIndex + 1}
+        <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div className="min-w-0">
+            <div className="dash-accent mb-2 flex items-center gap-2 text-[10px] font-bold tracking-[.2em] sm:text-xs">
+              <Sparkles size={14} />
+              YOUR ANIME UNIVERSE
             </div>
 
-            <h1 className="max-w-2xl text-2xl font-black leading-tight text-white drop-shadow-lg sm:text-4xl md:text-5xl lg:text-6xl">
-              {getTitle(featured)}
+            <h1 className="dash-text text-2xl font-black tracking-tight sm:text-3xl lg:text-4xl">
+              Discover something <span className="dash-accent">amazing.</span>
             </h1>
 
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-[10px] text-gray-300 sm:mt-4 sm:gap-3 sm:text-sm">
-              {featured.seasonYear && <span>{featured.seasonYear}</span>}
-
-              {featured.format && <span>• {featured.format}</span>}
-
-              {featured.episodes && (
-                <span>• {featured.episodes} Episodes</span>
-              )}
-
-              {featured.averageScore > 0 && (
-                <span className="flex items-center gap-1 font-semibold text-yellow-400">
-                  <Star size={13} fill="currentColor" />
-                  {(featured.averageScore / 10).toFixed(1)}
-                </span>
-              )}
-            </div>
-
-            <p className="mt-3 line-clamp-4 max-w-xl text-xs leading-5 text-gray-300 sm:mt-5 sm:line-clamp-3 sm:text-sm sm:leading-6">
-              {featured.description ||
-                'Discover this popular anime and explore more details.'}
+            <p className="dash-muted mt-2 max-w-xl text-xs leading-6 sm:text-sm">
+              Explore trending stories, find your next favourite and dive into new worlds.
             </p>
-
-            <div className="mt-5 flex flex-wrap gap-2 sm:mt-6 sm:gap-2.5">
-              <NavLink
-                to={`/anime/${featured.id}`}
-                className="flex items-center gap-2 rounded-lg bg-[#e50914] px-4 py-3 text-xs font-bold text-white shadow-lg shadow-red-950/30 transition hover:bg-red-600 sm:px-5"
-              >
-                <Play size={15} fill="currentColor" />
-                View Anime
-              </NavLink>
-
-              <NavLink
-                to="/collection"
-                className="flex items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-3 py-3 text-xs font-semibold text-white backdrop-blur transition hover:border-red-500/40 hover:bg-red-500/15 sm:px-4"
-              >
-                <Plus size={15} />
-                My Collection
-              </NavLink>
-            </div>
           </div>
-
-          {/* CAROUSEL CONTROLS */}
-          {featuredAnime.length > 1 && (
-            <div className="absolute bottom-5 right-4 z-20 flex items-center gap-2 sm:right-8 md:right-12">
-              <button
-                type="button"
-                onClick={showPreviousAnime}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white backdrop-blur transition hover:border-red-500 hover:bg-[#e50914]"
-                aria-label="Previous anime"
-              >
-                <ChevronLeft size={17} />
-              </button>
-
-              <div className="flex items-center gap-1.5">
-                {featuredAnime.map((anime, index) => (
-                  <button
-                    key={anime.id}
-                    type="button"
-                    onClick={() => setFeaturedIndex(index)}
-                    aria-label={`Show ${getTitle(anime)}`}
-                    className={`h-1.5 rounded-full transition-all duration-300 ${
-                      featuredIndex === index
-                        ? 'w-6 bg-[#e50914]'
-                        : 'w-1.5 bg-white/50 hover:bg-white'
-                    }`}
-                  />
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={showNextAnime}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white backdrop-blur transition hover:border-red-500 hover:bg-[#e50914]"
-                aria-label="Next anime"
-              >
-                <ChevronRight size={17} />
-              </button>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* DISCOVER HEADING */}
-      <section className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-        <div className="min-w-0">
-          <p className="text-[10px] font-bold tracking-[0.2em] text-[#ff454e] sm:text-xs">
-            YOUR ANIME DESTINATION
-          </p>
-
-          <h2 className="mt-2 text-xl font-bold leading-tight text-white sm:text-2xl md:text-3xl">
-            Discover your next favourite.
-          </h2>
-
-          <p className="mt-2 text-xs leading-5 text-gray-500 sm:text-sm">
-            Explore trending stories, legendary adventures and new worlds.
-          </p>
-        </div>
-
-        <NavLink
-          to="/explore"
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/4 px-3 py-3 text-xs font-semibold text-gray-200 transition hover:border-red-500/40 hover:bg-red-500/10 sm:w-auto sm:py-2.5"
-        >
-          <Compass size={15} className="text-[#ff454e]" />
-          Search Anime
-        </NavLink>
-      </section>
-
-      {/* ANIME RECOMMENDATIONS */}
-      <AnimeSection
-        title="Trending Anime"
-        subtitle="What everyone is watching right now"
-        icon={TrendingUp}
-        animeList={trending}
-      />
-
-      <AnimeSection
-        title="Popular Anime"
-        subtitle="The most popular anime on AniList"
-        icon={Flame}
-        animeList={popular}
-      />
-
-      <AnimeSection
-        title="Top Rated Anime"
-        subtitle="Highly rated anime worth watching"
-        icon={Award}
-        animeList={topRated}
-      />
-
-      {/* EXPLORE BANNER */}
-      <section className="overflow-hidden rounded-xl border border-red-500/20 bg-linear-to-r from-[#300609] via-[#19090d] to-[#101116] p-5 sm:p-8 md:p-10">
-        <div className="max-w-2xl">
-          <p className="text-[10px] font-bold tracking-[0.2em] text-red-300 sm:text-xs">
-            FIND YOUR NEXT ADVENTURE
-          </p>
-
-          <h2 className="mt-3 text-xl font-bold text-white sm:text-2xl md:text-3xl">
-            Not sure what to watch next?
-          </h2>
-
-          <p className="mt-3 text-xs leading-6 text-gray-400 sm:text-sm">
-            Search thousands of anime and discover stories based on your interests.
-          </p>
 
           <NavLink
             to="/explore"
-            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#e50914] px-4 py-3 text-xs font-semibold text-white transition hover:bg-red-600"
+            className="dash-button-secondary inline-flex min-h-10 w-fit shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold"
           >
-            <Compass size={15} />
-            Discover Anime
+            <Compass size={15} className="dash-accent" />
+            Explore Anime
+            <ArrowRight size={14} />
           </NavLink>
-        </div>
-      </section>
-    </div>
+        </section>
+
+        {/* LOADING */}
+
+        {loading && (
+          <>
+            <HeroSkeleton />
+            <AnimeSectionSkeleton />
+            <AnimeSectionSkeleton />
+            <AnimeSectionSkeleton />
+          </>
+        )}
+
+        {/* ERROR */}
+
+        {!loading && error && !hasAnime && (
+          <DashboardError error={error} onRetry={handleRetry} />
+        )}
+
+        {/* CONTENT */}
+
+        {!loading && (
+          <>
+            {error && hasAnime && (
+              <div className="dash-accent-surface flex items-center gap-3 rounded-xl border dash-border p-3 text-xs">
+                <AlertCircle size={16} className="dash-accent shrink-0" />
+                <span className="dash-text flex-1">{error}</span>
+                <button
+                  type="button"
+                  onClick={handleRetry}
+                  className="dash-accent shrink-0 font-bold underline"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {hasAnime ? (
+              <>
+                {trending.length > 0 && (
+                  <FeaturedHero animeList={trending} />
+                )}
+
+                <AnimeSection
+                  title="Trending Anime"
+                  subtitle="The anime everyone is talking about"
+                  icon={TrendingUp}
+                  animeList={trending}
+                />
+
+                <AnimeSection
+                  title="Popular Anime"
+                  subtitle="Fan favourites worth checking out"
+                  icon={Flame}
+                  animeList={popular}
+                />
+
+                <AnimeSection
+                  title="Top Rated Anime"
+                  subtitle="Highly rated stories from the community"
+                  icon={Award}
+                  animeList={topRated}
+                />
+
+                <section
+                  className="relative overflow-hidden rounded-2xl border dash-border p-6 sm:p-9"
+                  style={{
+                    background: 'linear-gradient(115deg, var(--dash-accent-soft), var(--dash-surface) 70%)',
+                  }}
+                >
+                  <div className="relative z-10 max-w-2xl">
+                    <div className="dash-accent flex items-center gap-2 text-[10px] font-bold tracking-[.18em] sm:text-xs">
+                      <Compass size={14} />
+                      YOUR NEXT ADVENTURE
+                    </div>
+
+                    <h2 className="dash-text mt-3 text-xl font-black tracking-tight sm:text-2xl">
+                      There's always something new to watch.
+                    </h2>
+
+                    <p className="dash-muted mt-3 max-w-lg text-xs leading-6 sm:text-sm">
+                      Search thousands of anime, explore their franchises and build your personal watchlist.
+                    </p>
+
+                    <NavLink
+                      to="/explore"
+                      className="dash-button mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl px-5 py-3 text-xs font-bold"
+                    >
+                      Discover Anime
+                      <ArrowRight size={15} />
+                    </NavLink>
+                  </div>
+                </section>
+              </>
+            ) : (
+              <DashboardEmpty onRetry={handleRetry} />
+            )}
+          </>
+        )}
+      </main>
+    </>
   )
 }
 

@@ -2,7 +2,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff, Loader2, Mail, Lock } from 'lucide-react'
-
 import { useAuth } from '../context/useAuth'
 
 const ANILIST_QUERY = `
@@ -27,7 +26,6 @@ const ANILIST_QUERY = `
 `
 
 async function fetchAnimePosters() {
-  // First try AniList
   try {
     const response = await fetch('https://graphql.anilist.co', {
       method: 'POST',
@@ -38,9 +36,7 @@ async function fetchAnimePosters() {
       body: JSON.stringify({ query: ANILIST_QUERY }),
     })
 
-    if (!response.ok) {
-      throw new Error('AniList request failed')
-    }
+    if (!response.ok) throw new Error('AniList request failed')
 
     const result = await response.json()
 
@@ -55,22 +51,17 @@ async function fetchAnimePosters() {
         }))
         .filter((anime) => anime.image) || []
 
-    if (posters.length > 0) {
-      return posters
-    }
+    if (posters.length > 0) return posters
   } catch (error) {
     console.error('AniList poster error:', error)
   }
 
-  // Fallback to Jikan
   try {
     const response = await fetch(
-      'https://api.jikan.moe/v4/top/anime?limit=25'
+      'https://api.jikan.moe/v4/top/anime?limit=25',
     )
 
-    if (!response.ok) {
-      throw new Error('Jikan request failed')
-    }
+    if (!response.ok) throw new Error('Jikan request failed')
 
     const result = await response.json()
 
@@ -109,9 +100,7 @@ function Login() {
     async function loadPosters() {
       const anime = await fetchAnimePosters()
 
-      if (active) {
-        setPosters(anime)
-      }
+      if (active) setPosters(anime)
     }
 
     loadPosters()
@@ -167,14 +156,34 @@ function Login() {
   return (
     <div className="login-page">
       <style>{`
-        * {
+        .login-page,
+        .login-page * {
           box-sizing: border-box;
         }
 
         .login-page {
+          --login-background: #08090d;
+          --login-card: rgba(13, 15, 23, 0.96);
+          --login-card-border: rgba(255,255,255,0.12);
+          --login-heading: #ffffff;
+          --login-text: #d5d6de;
+          --login-muted: #999eae;
+          --login-placeholder: #777d8e;
+          --login-input: #191c27;
+          --login-input-border: #303442;
+          --login-icon: #858b9d;
+          --login-link: #ff626b;
+          --login-divider: #777d8e;
+          --login-google: #191c27;
+          --login-google-hover: #242836;
+          --login-google-border: #353947;
+          --login-error-bg: rgba(229,9,20,0.1);
+          --login-error-border: rgba(229,9,20,0.3);
+          --login-error-text: #ff858b;
+
           min-height: 100vh;
           width: 100%;
-          background: #08090d;
+          background: var(--login-background);
           display: flex;
           align-items: center;
           justify-content: center;
@@ -182,6 +191,51 @@ function Login() {
           overflow: hidden;
           padding: 30px 16px;
           font-family: Inter, system-ui, sans-serif;
+          transition: background 0.25s ease;
+        }
+
+        /* LIGHT THEME */
+        html[data-theme="light"] .login-page {
+          --login-background: #eef0f5;
+          --login-card: rgba(255,255,255,0.97);
+          --login-card-border: rgba(31,41,55,0.12);
+          --login-heading: #171923;
+          --login-text: #374151;
+          --login-muted: #667085;
+          --login-placeholder: #9ca3af;
+          --login-input: #f8fafc;
+          --login-input-border: #d9dee8;
+          --login-icon: #737d90;
+          --login-link: #d71927;
+          --login-divider: #9299a8;
+          --login-google: #f8fafc;
+          --login-google-hover: #eef1f6;
+          --login-google-border: #d9dee8;
+          --login-error-bg: #fff1f2;
+          --login-error-border: #fecdd3;
+          --login-error-text: #be123c;
+        }
+
+        /* RED CINEMATIC THEME */
+        html[data-theme="red"] .login-page {
+          --login-background: #10070b;
+          --login-card: rgba(30,10,19,0.97);
+          --login-card-border: rgba(239,68,68,0.22);
+          --login-heading: #ffffff;
+          --login-text: #f3dce2;
+          --login-muted: #c49ca8;
+          --login-placeholder: #a77e8b;
+          --login-input: #260e19;
+          --login-input-border: #542034;
+          --login-icon: #c38b9e;
+          --login-link: #ff7885;
+          --login-divider: #b78a99;
+          --login-google: #260e19;
+          --login-google-hover: #351323;
+          --login-google-border: #542034;
+          --login-error-bg: rgba(229,9,20,0.15);
+          --login-error-border: rgba(255,80,100,0.35);
+          --login-error-text: #ff9ca5;
         }
 
         .poster-background {
@@ -200,15 +254,15 @@ function Login() {
           display: flex;
           width: max-content;
           gap: 18px;
-          animation: move-left 100s linear infinite;
+          animation: login-move-left 100s linear infinite;
         }
 
         .poster-row:nth-child(2) {
-          animation: move-right 110s linear infinite;
+          animation: login-move-right 110s linear infinite;
         }
 
         .poster-row:nth-child(3) {
-          animation: move-left 120s linear infinite;
+          animation: login-move-left 120s linear infinite;
         }
 
         .poster-row img {
@@ -221,31 +275,66 @@ function Login() {
           box-shadow: 0 8px 25px rgba(0,0,0,0.5);
         }
 
-        @keyframes move-left {
-          from {
-            transform: translateX(0);
-          }
-          to {
-            transform: translateX(-35%);
-          }
+        @keyframes login-move-left {
+          from { transform: translateX(0); }
+          to { transform: translateX(-35%); }
         }
 
-        @keyframes move-right {
-          from {
-            transform: translateX(-35%);
-          }
-          to {
-            transform: translateX(0);
-          }
+        @keyframes login-move-right {
+          from { transform: translateX(-35%); }
+          to { transform: translateX(0); }
         }
 
         .background-overlay {
           position: absolute;
           inset: 0;
           background:
-            linear-gradient(90deg, rgba(5,6,10,0.82), rgba(5,6,10,0.56), rgba(5,6,10,0.82)),
-            linear-gradient(0deg, #08090d 0%, rgba(8,9,13,0.3) 50%, #08090d 100%);
+            linear-gradient(
+              90deg,
+              rgba(5,6,10,0.82),
+              rgba(5,6,10,0.56),
+              rgba(5,6,10,0.82)
+            ),
+            linear-gradient(
+              0deg,
+              #08090d 0%,
+              rgba(8,9,13,0.3) 50%,
+              #08090d 100%
+            );
           pointer-events: none;
+          transition: background 0.25s ease;
+        }
+
+        html[data-theme="light"] .background-overlay {
+          background:
+            linear-gradient(
+              90deg,
+              rgba(238,240,245,0.84),
+              rgba(238,240,245,0.58),
+              rgba(238,240,245,0.84)
+            ),
+            linear-gradient(
+              0deg,
+              #eef0f5 0%,
+              rgba(238,240,245,0.35) 50%,
+              #eef0f5 100%
+            );
+        }
+
+        html[data-theme="red"] .background-overlay {
+          background:
+            linear-gradient(
+              90deg,
+              rgba(16,7,11,0.88),
+              rgba(35,7,17,0.62),
+              rgba(16,7,11,0.88)
+            ),
+            linear-gradient(
+              0deg,
+              #10070b 0%,
+              rgba(16,7,11,0.3) 50%,
+              #10070b 100%
+            );
         }
 
         .login-card {
@@ -254,11 +343,14 @@ function Login() {
           width: 100%;
           max-width: 430px;
           padding: 42px 38px;
-          background: rgba(13, 15, 23, 0.94);
-          border: 1px solid rgba(255,255,255,0.12);
+          background: var(--login-card);
+          border: 1px solid var(--login-card-border);
           border-radius: 18px;
-          box-shadow: 0 25px 80px rgba(0,0,0,0.65);
+          box-shadow: 0 25px 80px rgba(0,0,0,0.35);
           backdrop-filter: blur(20px);
+          transition:
+            background 0.25s ease,
+            border-color 0.25s ease;
         }
 
         .login-logo {
@@ -267,7 +359,7 @@ function Login() {
         }
 
         .login-logo h1 {
-          color: white;
+          color: var(--login-heading);
           font-size: 30px;
           font-weight: 800;
           letter-spacing: -1.5px;
@@ -279,22 +371,23 @@ function Login() {
         }
 
         .login-logo p {
-          color: #999eae;
+          color: var(--login-muted);
           font-size: 13px;
           margin-top: 9px;
         }
 
         .login-heading {
-          color: white;
+          color: var(--login-heading);
           font-size: 23px;
           font-weight: 700;
-          margin-bottom: 7px;
+          margin: 0 0 7px;
         }
 
         .login-subheading {
-          color: #999eae;
+          color: var(--login-muted);
           font-size: 13px;
-          margin-bottom: 27px;
+          margin: 0 0 27px;
+          line-height: 1.6;
         }
 
         .login-field {
@@ -303,7 +396,7 @@ function Login() {
 
         .login-field label {
           display: block;
-          color: #d5d6de;
+          color: var(--login-text);
           font-size: 12px;
           font-weight: 600;
           margin-bottom: 9px;
@@ -315,8 +408,8 @@ function Login() {
           align-items: center;
           gap: 11px;
           padding: 0 13px;
-          background: #191c27;
-          border: 1px solid #303442;
+          background: var(--login-input);
+          border: 1px solid var(--login-input-border);
           border-radius: 8px;
           transition: 0.2s;
         }
@@ -326,31 +419,38 @@ function Login() {
           box-shadow: 0 0 0 3px rgba(229,9,20,0.12);
         }
 
-        .login-input-wrapper svg {
-          color: #858b9d;
+        .login-input-wrapper > svg {
+          color: var(--login-icon);
           flex-shrink: 0;
         }
 
         .login-input-wrapper input {
           width: 100%;
+          min-width: 0;
           border: none;
           outline: none;
           background: transparent;
-          color: white;
+          color: var(--login-heading);
           font-size: 13px;
         }
 
         .login-input-wrapper input::placeholder {
-          color: #777d8e;
+          color: var(--login-placeholder);
+          opacity: 1;
         }
 
         .password-toggle {
           border: none;
           background: transparent;
-          color: #858b9d;
+          color: var(--login-icon);
           cursor: pointer;
           display: flex;
+          align-items: center;
           padding: 4px;
+        }
+
+        .password-toggle:hover {
+          color: var(--login-heading);
         }
 
         .login-options {
@@ -361,9 +461,10 @@ function Login() {
 
         .login-options a,
         .login-footer a {
-          color: #ff4b55;
+          color: var(--login-link);
           font-size: 12px;
           text-decoration: none;
+          font-weight: 600;
         }
 
         .login-options a:hover,
@@ -377,7 +478,7 @@ function Login() {
           border: none;
           border-radius: 8px;
           background: #e50914;
-          color: white;
+          color: #ffffff;
           font-size: 13px;
           font-weight: 700;
           cursor: pointer;
@@ -399,7 +500,7 @@ function Login() {
           display: flex;
           align-items: center;
           gap: 12px;
-          color: #777d8e;
+          color: var(--login-divider);
           font-size: 11px;
           margin: 23px 0;
         }
@@ -409,16 +510,16 @@ function Login() {
           content: '';
           height: 1px;
           flex: 1;
-          background: #303442;
+          background: var(--login-input-border);
         }
 
         .google-button {
           width: 100%;
           height: 44px;
           border-radius: 8px;
-          border: 1px solid #353947;
-          background: #191c27;
-          color: white;
+          border: 1px solid var(--login-google-border);
+          background: var(--login-google);
+          color: var(--login-heading);
           font-size: 13px;
           font-weight: 600;
           cursor: pointer;
@@ -430,7 +531,7 @@ function Login() {
         }
 
         .google-button:hover {
-          background: #242836;
+          background: var(--login-google-hover);
         }
 
         .google-button:disabled {
@@ -439,20 +540,30 @@ function Login() {
         }
 
         .login-error {
-          background: rgba(229,9,20,0.1);
-          border: 1px solid rgba(229,9,20,0.3);
-          color: #ff858b;
+          background: var(--login-error-bg);
+          border: 1px solid var(--login-error-border);
+          color: var(--login-error-text);
           border-radius: 7px;
           padding: 11px;
           font-size: 12px;
           margin-bottom: 17px;
+          line-height: 1.5;
+          overflow-wrap: anywhere;
         }
 
         .login-footer {
-          color: #999eae;
+          color: var(--login-muted);
           font-size: 12px;
           text-align: center;
           margin-top: 25px;
+          line-height: 1.6;
+        }
+
+        .login-page button:focus-visible,
+        .login-page a:focus-visible,
+        .login-page input:focus-visible {
+          outline: 2px solid #e50914;
+          outline-offset: 3px;
         }
 
         @media (max-width: 480px) {
@@ -474,10 +585,15 @@ function Login() {
           .poster-row {
             animation: none;
           }
+
+          .login-page *,
+          .login-page *::before,
+          .login-page *::after {
+            transition-duration: 0.01ms !important;
+          }
         }
       `}</style>
 
-      {/* Moving anime posters */}
       <div className="poster-background">
         {posterRows.map((row, rowIndex) => (
           <div className="poster-row" key={rowIndex}>
@@ -498,7 +614,6 @@ function Login() {
 
       <div className="background-overlay" />
 
-      {/* Login panel */}
       <div className="login-card">
         <div className="login-logo">
           <h1>
@@ -512,7 +627,11 @@ function Login() {
           Sign in to continue your anime journey.
         </p>
 
-        {error && <div className="login-error">{error}</div>}
+        {error && (
+          <div className="login-error" role="alert">
+            {error}
+          </div>
+        )}
 
         <form onSubmit={handleLogin}>
           <div className="login-field">
@@ -599,7 +718,7 @@ function Login() {
           {googleLoading ? (
             <Loader2 size={17} className="animate-spin" />
           ) : (
-            <svg width="17" height="17" viewBox="0 0 48 48">
+            <svg width="17" height="17" viewBox="0 0 48 48" aria-hidden="true">
               <path
                 fill="#EA4335"
                 d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"

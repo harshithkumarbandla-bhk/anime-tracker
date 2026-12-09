@@ -2,128 +2,510 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   User,
-  Shield,
-  Palette,
-  Mail,
   Lock,
+  Palette,
   LogOut,
-  Save,
-  Loader2,
-  CheckCircle2,
-  AlertCircle,
-  Settings,
+  Camera,
+  Mail,
   Eye,
   EyeOff,
-  KeyRound,
-  ChevronRight,
-  Sparkles,
-  AtSign,
-  ShieldCheck,
   Check,
   X,
-  ArrowRight,
-  Moon,
+  Loader2,
+  ShieldCheck,
+  ChevronRight,
   Sun,
-  Upload,
+  Moon,
+  Monitor,
+  AlertCircle,
+  Save,
+  KeyRound,
+  ImagePlus,
+  AtSign,
+  Settings as SettingsIcon,
   CircleUserRound,
 } from 'lucide-react'
-
 import { supabase } from '../supabase'
 import { useAuth } from '../context/useAuth'
 
 const THEMES = [
   {
     id: 'dark',
-    name: 'Dark Cinematic',
-    description: 'The classic dark Anime Tracker experience.',
+    name: 'Dark',
+    description: 'A comfortable dark appearance',
     icon: Moon,
-    preview: 'bg-[#090b12]',
-    accent: 'bg-red-600',
+    preview: ['#101014', '#1c1c24', '#ef4444'],
   },
   {
     id: 'light',
     name: 'Light',
-    description: 'A clean and bright interface.',
+    description: 'A clean and bright appearance',
     icon: Sun,
-    preview: 'bg-gray-100',
-    accent: 'bg-red-600',
+    preview: ['#f5f5f7', '#ffffff', '#e5484d'],
   },
   {
     id: 'red',
-    name: 'Red Cinematic',
-    description: 'A deeper, dramatic red-and-black look.',
-    icon: Sparkles,
-    preview: 'bg-[#17070b]',
-    accent: 'bg-red-500',
+    name: 'Red',
+    description: 'A bold red-inspired appearance',
+    icon: Palette,
+    preview: ['#190d10', '#291318', '#ef4444'],
   },
 ]
 
-function SettingsPage() {
-  const { user, signOut } = useAuth()
-  const fileInputRef = useRef(null)
+const SETTINGS_STYLES = `
+.settings-page {
+  --s-bg: #101014;
+  --s-panel: #191920;
+  --s-panel-2: #202029;
+  --s-input: #121218;
+  --s-text: #f4f4f5;
+  --s-muted: #9696a3;
+  --s-border: rgba(255,255,255,.09);
+  --s-accent: #ef4444;
+  --s-accent-soft: rgba(239,68,68,.12);
+  --s-shadow: 0 12px 40px rgba(0,0,0,.12);
+  color: var(--s-text);
+  min-height: 100vh;
+  background: transparent;
+}
 
-  const [displayName, setDisplayName] = useState(
-    user?.user_metadata?.display_name ||
+html[data-theme="light"] .settings-page {
+  --s-bg: #f5f5f7;
+  --s-panel: #ffffff;
+  --s-panel-2: #f7f7f9;
+  --s-input: #f5f5f7;
+  --s-text: #202027;
+  --s-muted: #777782;
+  --s-border: rgba(0,0,0,.09);
+  --s-accent: #e5484d;
+  --s-accent-soft: rgba(229,72,77,.09);
+  --s-shadow: 0 10px 35px rgba(0,0,0,.045);
+}
+
+html[data-theme="red"] .settings-page {
+  --s-bg: #190d10;
+  --s-panel: #251116;
+  --s-panel-2: #30171e;
+  --s-input: #1d0e13;
+  --s-text: #fff1f2;
+  --s-muted: #c09ba2;
+  --s-border: rgba(255,170,180,.12);
+  --s-accent: #fb5364;
+  --s-accent-soft: rgba(251,83,100,.14);
+  --s-shadow: 0 12px 40px rgba(0,0,0,.18);
+}
+
+.settings-page * {
+  box-sizing: border-box;
+}
+
+.settings-page .settings-panel {
+  background: var(--s-panel);
+  border: 1px solid var(--s-border);
+  border-radius: 20px;
+  box-shadow: var(--s-shadow);
+}
+
+.settings-page .settings-subpanel {
+  background: var(--s-panel-2);
+  border: 1px solid var(--s-border);
+  border-radius: 15px;
+}
+
+.settings-page .settings-muted {
+  color: var(--s-muted);
+}
+
+.settings-page .settings-input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--s-border);
+  background: var(--s-input);
+  color: var(--s-text);
+  border-radius: 12px;
+  padding: 12px 14px;
+  outline: none;
+  transition: border-color .2s, box-shadow .2s;
+}
+
+/* Dedicated left spacing for inputs with leading icons */
+.settings-page .settings-input.settings-input-icon {
+  padding-left: 46px;
+}
+
+.settings-page .settings-input:focus {
+  border-color: var(--s-accent);
+  box-shadow: 0 0 0 3px var(--s-accent-soft);
+}
+
+.settings-page .settings-input::placeholder {
+  color: var(--s-muted);
+  opacity: .8;
+}
+
+.settings-page .settings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 11px;
+  padding: 10px 15px;
+  font-size: 13px;
+  font-weight: 700;
+  transition: .2s ease;
+  cursor: pointer;
+}
+
+.settings-page .settings-btn:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.settings-page .settings-primary {
+  background: var(--s-accent);
+  color: #fff !important;
+  border: 1px solid var(--s-accent);
+}
+
+.settings-page .settings-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.settings-page .settings-secondary {
+  background: var(--s-panel-2);
+  color: var(--s-text) !important;
+  border: 1px solid var(--s-border);
+}
+
+.settings-page .settings-secondary:hover:not(:disabled) {
+  border-color: var(--s-accent);
+  background: var(--s-accent-soft);
+}
+
+.settings-page .settings-danger {
+  background: rgba(239,68,68,.10);
+  color: #ef5555 !important;
+  border: 1px solid rgba(239,68,68,.18);
+}
+
+.settings-page .settings-nav-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  color: var(--s-muted);
+  text-align: left;
+  font-size: 13px;
+  font-weight: 650;
+  transition: .2s ease;
+}
+
+.settings-page .settings-nav-item:hover {
+  background: var(--s-panel-2);
+  color: var(--s-text);
+}
+
+.settings-page .settings-nav-item.active {
+  background: var(--s-accent-soft);
+  color: var(--s-accent);
+}
+
+.settings-page .settings-nav-item.active svg {
+  color: var(--s-accent);
+}
+
+.settings-page .settings-theme-card {
+  border: 1px solid var(--s-border);
+  background: var(--s-panel-2);
+  border-radius: 15px;
+  padding: 13px;
+  cursor: pointer;
+  text-align: left;
+  transition: .2s ease;
+}
+
+.settings-page .settings-theme-card:hover {
+  border-color: var(--s-accent);
+  transform: translateY(-2px);
+}
+
+.settings-page .settings-theme-card.selected {
+  border: 2px solid var(--s-accent);
+  background: var(--s-accent-soft);
+  padding: 12px;
+}
+
+.settings-page .settings-avatar {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--s-panel-2);
+  border: 3px solid var(--s-panel);
+  box-shadow: 0 0 0 2px var(--s-accent);
+}
+
+.settings-page .settings-section-title {
+  color: var(--s-text);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -.35px;
+}
+
+.settings-page .settings-label {
+  display: block;
+  color: var(--s-text);
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.settings-page .settings-divider {
+  border-color: var(--s-border);
+}
+
+.settings-page .settings-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.settings-page .settings-success {
+  color: #16a36a;
+  background: rgba(22,163,106,.10);
+  border: 1px solid rgba(22,163,106,.18);
+}
+
+.settings-page .settings-error {
+  color: #ef5555;
+  background: rgba(239,68,68,.10);
+  border: 1px solid rgba(239,68,68,.18);
+}
+
+.settings-page .settings-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(0,0,0,.65);
+  backdrop-filter: blur(8px);
+}
+
+.settings-page .settings-modal {
+  width: 100%;
+  max-width: 440px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--s-panel);
+  border: 1px solid var(--s-border);
+  border-radius: 22px;
+  padding: 24px;
+  box-shadow: 0 25px 80px rgba(0,0,0,.35);
+}
+
+.settings-page .settings-mobile-nav {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .settings-page .settings-desktop-nav {
+    display: none;
+  }
+
+  .settings-page .settings-mobile-nav {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    padding-bottom: 5px;
+    scrollbar-width: none;
+  }
+
+  .settings-page .settings-mobile-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .settings-page .settings-mobile-nav .settings-nav-item {
+    width: auto;
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 10px 12px;
+  }
+
+  .settings-page .settings-mobile-nav .settings-nav-item span {
+    display: inline;
+  }
+
+  .settings-page .settings-panel {
+    border-radius: 17px;
+  }
+
+  .settings-page .settings-avatar {
+    width: 78px;
+    height: 78px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-page *,
+  .settings-page *::before,
+  .settings-page *::after {
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+  }
+}
+`
+
+function getInitialProfile(user) {
+  return {
+    displayName:
+      user?.user_metadata?.display_name ||
       user?.user_metadata?.full_name ||
       user?.user_metadata?.name ||
       '',
-  )
-
-  const [email, setEmail] = useState(user?.email || '')
-
-  const [avatarUrl, setAvatarUrl] = useState(
-    user?.user_metadata?.avatar_url ||
+    email: user?.email || '',
+    avatarUrl:
+      user?.user_metadata?.avatar_url ||
       user?.user_metadata?.picture ||
       '',
-  )
+  }
+}
 
-  const [savingAvatar, setSavingAvatar] = useState(false)
+function SettingsMessage({ message, error }) {
+  if (!message && !error) return null
+
+  return (
+    <div
+      className={`settings-message ${
+        error ? 'settings-error' : 'settings-success'
+      }`}
+      role="status"
+    >
+      {error ? (
+        <AlertCircle size={17} className="shrink-0 mt-0.5" />
+      ) : (
+        <Check size={17} className="shrink-0 mt-0.5" />
+      )}
+      <span>{error || message}</span>
+    </div>
+  )
+}
+
+function SettingsSectionHeading({ icon: Icon, title, description }) {
+  return (
+    <div className="flex items-start gap-3 mb-6">
+      <div
+        className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+        style={{
+          background: 'var(--s-accent-soft)',
+          color: 'var(--s-accent)',
+        }}
+      >
+        <Icon size={19} />
+      </div>
+      <div className="min-w-0">
+        <h2 className="settings-section-title">{title}</h2>
+        <p className="settings-muted text-sm mt-1">{description}</p>
+      </div>
+    </div>
+  )
+}
+
+function SettingsNavButton({ item, active, onClick }) {
+  const Icon = item.icon
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`settings-nav-item ${active ? 'active' : ''}`}
+    >
+      <Icon size={18} />
+      <span>{item.label}</span>
+      {active && <ChevronRight size={15} className="ml-auto" />}
+    </button>
+  )
+}
+
+export default function Settings() {
+  const { user, signOut } = useAuth()
+
+  const initialProfile = getInitialProfile(user)
+
+  const [displayName, setDisplayName] = useState(
+    initialProfile.displayName,
+  )
+  const [email, setEmail] = useState(initialProfile.email)
+  const [avatarUrl, setAvatarUrl] = useState(initialProfile.avatarUrl)
 
   const [theme, setTheme] = useState(
     () => localStorage.getItem('anime-tracker-theme') || 'dark',
   )
 
-  const [passwordModalOpen, setPasswordModalOpen] = useState(false)
-  const [newPassword, setNewPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [activeSection, setActiveSection] = useState('profile')
 
   const [savingProfile, setSavingProfile] = useState(false)
+  const [savingAvatar, setSavingAvatar] = useState(false)
   const [savingEmail, setSavingEmail] = useState(false)
   const [savingPassword, setSavingPassword] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
 
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [passwordModal, setPasswordModal] = useState(false)
+
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  const [activeSection, setActiveSection] = useState('profile')
+
+  const fileInputRef = useRef(null)
+
+  const navigation = [
+    { id: 'profile', label: 'Edit profile', icon: User },
+    { id: 'email', label: 'Email address', icon: Mail },
+    { id: 'security', label: 'Password & security', icon: ShieldCheck },
+    { id: 'appearance', label: 'Appearance', icon: Palette },
+    { id: 'account', label: 'Account', icon: SettingsIcon },
+  ]
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     localStorage.setItem('anime-tracker-theme', theme)
   }, [theme])
 
-  function clearMessages() {
+  function clearNotifications() {
     setMessage('')
     setError('')
   }
 
-  function notifySuccess(text) {
-    setError('')
-    setMessage(text)
+  function changeTheme(nextTheme) {
+    clearNotifications()
+    setTheme(nextTheme)
   }
 
-  function notifyError(text) {
-    setMessage('')
-    setError(text)
-  }
+  async function updateProfile(event) {
+    event.preventDefault()
+    clearNotifications()
 
-  async function updateProfile(e) {
-    e.preventDefault()
-    clearMessages()
+    if (!user) {
+      setError('Please sign in again to update your profile.')
+      return
+    }
 
-    if (!displayName.trim()) {
-      notifyError('Display name cannot be empty.')
+    const trimmedName = displayName.trim()
+
+    if (!trimmedName) {
+      setError('Please enter your display name.')
       return
     }
 
@@ -131,34 +513,110 @@ function SettingsPage() {
 
     try {
       const { error: updateError } = await supabase.auth.updateUser({
-        data: { display_name: displayName.trim() },
+        data: {
+          display_name: trimmedName,
+          full_name: trimmedName,
+        },
       })
 
-      if (updateError) {
-        notifyError(updateError.message)
-      } else {
-        notifySuccess('Your profile has been updated successfully.')
-      }
-    } catch {
-      notifyError('Something went wrong while updating your profile.')
+      if (updateError) throw updateError
+
+      setDisplayName(trimmedName)
+      setMessage('Your profile has been updated successfully.')
+    } catch (err) {
+      setError(err.message || 'Unable to update your profile.')
     } finally {
       setSavingProfile(false)
     }
   }
 
-  async function updateEmail(e) {
-    e.preventDefault()
-    clearMessages()
+  async function uploadAvatar(event) {
+    const file = event.target.files?.[0]
+
+    if (!file || !user) return
+
+    clearNotifications()
+
+    if (!file.type.startsWith('image/')) {
+      setError('Please select a valid image file.')
+      event.target.value = ''
+      return
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Your image must be smaller than 5 MB.')
+      event.target.value = ''
+      return
+    }
+
+    setSavingAvatar(true)
+
+    try {
+      const extension = file.name.split('.').pop() || 'jpg'
+      const filePath = `${user.id}/avatar-${Date.now()}.${extension}`
+
+      const { error: uploadError } = await supabase.storage
+        .from('avatars')
+        .upload(filePath, file, {
+          cacheControl: '3600',
+          upsert: true,
+          contentType: file.type,
+        })
+
+      if (uploadError) throw uploadError
+
+      const { data: publicData } = supabase.storage
+        .from('avatars')
+        .getPublicUrl(filePath)
+
+      const publicUrl = publicData?.publicUrl
+
+      if (!publicUrl) {
+        throw new Error('Could not retrieve the uploaded image URL.')
+      }
+
+      const avatarWithCache = `${publicUrl}?t=${Date.now()}`
+
+      const { error: profileError } = await supabase.auth.updateUser({
+        data: {
+          avatar_url: avatarWithCache,
+          picture: avatarWithCache,
+        },
+      })
+
+      if (profileError) throw profileError
+
+      setAvatarUrl(avatarWithCache)
+      setMessage('Your profile photo has been updated.')
+    } catch (err) {
+      setError(
+        err.message ||
+          'Unable to upload your profile photo. Please try again.',
+      )
+    } finally {
+      setSavingAvatar(false)
+      event.target.value = ''
+    }
+  }
+
+  async function updateEmail(event) {
+    event.preventDefault()
+    clearNotifications()
+
+    if (!user) {
+      setError('Please sign in again to update your email.')
+      return
+    }
 
     const trimmedEmail = email.trim()
 
     if (!trimmedEmail) {
-      notifyError('Please enter a valid email address.')
+      setError('Please enter an email address.')
       return
     }
 
-    if (trimmedEmail.toLowerCase() === user?.email?.toLowerCase()) {
-      notifyError('This is already your current email address.')
+    if (trimmedEmail.toLowerCase() === user.email?.toLowerCase()) {
+      setError('This is already your current email address.')
       return
     }
 
@@ -169,109 +627,29 @@ function SettingsPage() {
         email: trimmedEmail,
       })
 
-      if (updateError) {
-        notifyError(updateError.message)
-      } else {
-        notifySuccess(
-          'Email change requested. Check your inbox for confirmation.',
-        )
-      }
-    } catch {
-      notifyError('Something went wrong while updating your email.')
+      if (updateError) throw updateError
+
+      setMessage(
+        'A confirmation link has been sent to your new email address.',
+      )
+    } catch (err) {
+      setError(err.message || 'Unable to update your email address.')
     } finally {
       setSavingEmail(false)
     }
   }
 
-  async function handleAvatarUpload(event) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-
-    if (!file) return
-
-    clearMessages()
-
-    if (!file.type.startsWith('image/')) {
-      notifyError('Please select an image file.')
-      return
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      notifyError('Your image must be smaller than 5 MB.')
-      return
-    }
-
-    if (!user?.id) {
-      notifyError('Please sign in again before uploading a photo.')
-      return
-    }
-
-    setSavingAvatar(true)
-
-    try {
-      const extension = file.name.split('.').pop()?.toLowerCase() || 'jpg'
-      const filePath = `${user.id}/avatar-${Date.now()}.${extension}`
-
-      const { error: uploadError } = await supabase.storage
-        .from('avatars')
-        .upload(filePath, file, {
-          cacheControl: '3600',
-          upsert: false,
-          contentType: file.type,
-        })
-
-      if (uploadError) {
-        notifyError(uploadError.message)
-        return
-      }
-
-      const { data } = supabase.storage
-        .from('avatars')
-        .getPublicUrl(filePath)
-
-      const publicUrl = data?.publicUrl
-
-      if (!publicUrl) {
-        notifyError('Could not create a public URL for your photo.')
-        return
-      }
-
-      const { error: updateError } = await supabase.auth.updateUser({
-        data: { avatar_url: publicUrl },
-      })
-
-      if (updateError) {
-        notifyError(updateError.message)
-        return
-      }
-
-      setAvatarUrl(publicUrl)
-      notifySuccess('Your profile photo has been uploaded successfully.')
-    } catch {
-      notifyError('Something went wrong while uploading your photo.')
-    } finally {
-      setSavingAvatar(false)
-    }
-  }
-
-  function changeTheme(nextTheme) {
-    setTheme(nextTheme)
-    notifySuccess(
-      `${THEMES.find((item) => item.id === nextTheme)?.name} theme selected.`,
-    )
-  }
-
-  async function updatePassword(e) {
-    e.preventDefault()
-    clearMessages()
+  async function updatePassword(event) {
+    event.preventDefault()
+    clearNotifications()
 
     if (newPassword.length < 6) {
-      notifyError('Password must contain at least 6 characters.')
+      setError('Your password must contain at least 6 characters.')
       return
     }
 
     if (newPassword !== confirmPassword) {
-      notifyError('Your passwords do not match.')
+      setError('Your passwords do not match.')
       return
     }
 
@@ -282,953 +660,825 @@ function SettingsPage() {
         password: newPassword,
       })
 
-      if (updateError) {
-        notifyError(updateError.message)
-      } else {
-        setPasswordModalOpen(false)
-        setNewPassword('')
-        setConfirmPassword('')
-        notifySuccess('Your password has been changed successfully.')
-      }
-    } catch {
-      notifyError('Something went wrong while changing your password.')
+      if (updateError) throw updateError
+
+      setPasswordModal(false)
+      setNewPassword('')
+      setConfirmPassword('')
+      setMessage('Your password has been updated successfully.')
+    } catch (err) {
+      setError(err.message || 'Unable to update your password.')
     } finally {
       setSavingPassword(false)
     }
   }
 
   async function handleLogout() {
-    clearMessages()
+    clearNotifications()
     setLoggingOut(true)
 
     try {
-      const { error: logoutError } = await signOut()
-
-      if (logoutError) {
-        notifyError(logoutError.message)
-        setLoggingOut(false)
-      }
-    } catch {
-      notifyError('Unable to sign out. Please try again.')
+      await signOut()
+    } catch (err) {
+      setError(err.message || 'Unable to sign out.')
       setLoggingOut(false)
     }
   }
 
-  function navigateToSection(id) {
-    setActiveSection(id)
+  const passwordStrength =
+    newPassword.length === 0
+      ? 0
+      : newPassword.length < 6
+        ? 1
+        : newPassword.length < 10
+          ? 2
+          : 3
 
-    document.getElementById(id)?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'start',
-    })
-  }
-
-  const currentName =
-    displayName.trim() ||
-    user?.user_metadata?.full_name ||
-    user?.user_metadata?.name ||
-    'Anime Tracker User'
-
-  const initials = currentName
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
-    .join('')
-
-  const passwordScore = [
-    newPassword.length >= 8,
-    /[A-Z]/.test(newPassword),
-    /[0-9]/.test(newPassword),
-    /[^A-Za-z0-9]/.test(newPassword),
-  ].filter(Boolean).length
-
-  const strengthLabels = [
-    'Enter a password',
-    'Weak',
-    'Fair',
-    'Good',
-    'Strong',
-  ]
-
-  const strengthColors = [
-    'bg-white/10',
-    'bg-red-500',
-    'bg-orange-500',
-    'bg-yellow-500',
-    'bg-green-500',
-  ]
-
-  const sections = [
-    { id: 'profile', label: 'Profile', icon: User },
-    { id: 'security', label: 'Security', icon: Shield },
-    { id: 'appearance', label: 'Appearance', icon: Palette },
-    { id: 'account', label: 'Account', icon: Settings },
-  ]
-
-  const inputClass =
-    'w-full min-w-0 rounded-xl border border-white/10 bg-[#080a10] px-4 py-3.5 text-sm text-white outline-none transition placeholder:text-gray-600 hover:border-white/20 focus:border-red-500/60 focus:ring-4 focus:ring-red-500/10'
-
-  const labelClass =
-    'mb-2.5 block text-[11px] font-bold uppercase tracking-[0.13em] text-gray-400'
-
-  const primaryButton =
-    'inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-linear-to-r from-red-600 to-red-700 px-5 py-3.5 text-xs font-bold text-white shadow-lg shadow-red-950/30 transition hover:from-red-500 hover:to-red-600 disabled:cursor-not-allowed disabled:opacity-50'
-
-  const secondaryButton =
-    'inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-5 py-3.5 text-xs font-bold text-gray-200 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-white disabled:opacity-50'
-
-  const cardClass =
-    'scroll-mt-5 sm:scroll-mt-6 rounded-2xl border border-white/[0.08] bg-[#0d0f17] shadow-xl shadow-black/10'
+  const activeItem = navigation.find(
+    (item) => item.id === activeSection,
+  )
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-5 overflow-x-hidden px-3 pb-28 sm:space-y-7 sm:px-0 sm:pb-14">
-      {/* Header */}
-      <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#0d0f17] p-4 sm:rounded-3xl sm:p-9">
-        <div className="pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full bg-red-600/10 blur-[100px]" />
-        <div className="pointer-events-none absolute -bottom-32 left-1/3 h-64 w-64 rounded-full bg-red-900/10 blur-[90px]" />
+    <div className="settings-page pb-12">
+      <style>{SETTINGS_STYLES}</style>
 
-        <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center sm:gap-6">
-          <div className="min-w-0">
-            <div className="mb-3 flex items-center gap-2 text-red-400">
-              <Sparkles size={14} />
-              <span className="text-[10px] font-bold uppercase tracking-[0.2em] sm:tracking-[0.25em]">
-                Personal Control Center
-              </span>
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
+        <div className="mb-7">
+          <div className="flex items-center gap-3 mb-2">
+            <div
+              className="w-10 h-10 rounded-xl flex items-center justify-center"
+              style={{
+                background: 'var(--s-accent-soft)',
+                color: 'var(--s-accent)',
+              }}
+            >
+              <SettingsIcon size={21} />
             </div>
-
-            <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl">
-              Settings<span className="text-red-500">.</span>
-            </h1>
-
-            <p className="mt-2 max-w-lg text-xs leading-6 text-gray-400 sm:text-sm">
-              Manage your account, protect your privacy and customize your
-              Anime Tracker experience.
-            </p>
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
+                Settings
+              </h1>
+              <p className="settings-muted text-sm mt-0.5">
+                Manage your account and personalize your experience.
+              </p>
+            </div>
           </div>
+        </div>
 
-          <div className="flex min-w-0 items-center gap-3 rounded-xl border border-white/10 bg-black/20 p-3 sm:rounded-2xl sm:p-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-linear-to-br from-red-600 to-red-900 text-lg font-black text-white">
+        {/* Profile overview */}
+        <div className="settings-panel p-5 sm:p-6 mb-6">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-5">
+            <div className="relative w-fit mx-auto sm:mx-0">
               {avatarUrl ? (
                 <img
                   src={avatarUrl}
                   alt="Profile"
-                  className="h-full w-full object-cover"
+                  className="settings-avatar"
                 />
               ) : (
-                initials || 'A'
+                <div className="settings-avatar flex items-center justify-center">
+                  <CircleUserRound
+                    size={42}
+                    className="settings-muted"
+                  />
+                </div>
               )}
-            </div>
 
-            <div className="min-w-0">
-              <p className="max-w-40 truncate text-sm font-bold text-white">
-                {currentName}
-              </p>
-
-              <p className="max-w-48 truncate text-xs text-gray-500">
-                {user?.email}
-              </p>
-
-              <div className="mt-1.5 flex items-center gap-1.5 text-[10px] font-semibold text-green-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-green-400" />
-                Active account
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Success message */}
-      {message && (
-        <div
-          role="status"
-          className="flex items-start gap-3 rounded-xl border border-green-500/20 bg-green-500/8 p-3 text-xs text-green-400 sm:p-4 sm:text-sm"
-        >
-          <CheckCircle2 size={19} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1">{message}</span>
-
-          <button
-            type="button"
-            onClick={() => setMessage('')}
-            aria-label="Dismiss message"
-            className="shrink-0"
-          >
-            <X size={16} />
-          </button>
-        </div>
-      )}
-
-      {/* Error message */}
-      {error && (
-        <div
-          role="alert"
-          className="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/8 p-3 text-xs text-red-400 sm:p-4 sm:text-sm"
-        >
-          <AlertCircle size={19} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1">{error}</span>
-
-          <button
-            type="button"
-            onClick={() => setError('')}
-            aria-label="Dismiss error"
-            className="shrink-0"
-          >
-            <X size={16} />
-          </button>
-        </div>
-      )}
-
-      <div className="grid min-w-0 grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[245px_minmax(0,1fr)]">
-        {/* Navigation */}
-        <aside className="min-w-0 lg:sticky lg:top-6">
-          {/* Mobile navigation */}
-          <div className="overflow-x-auto rounded-xl border border-white/10 bg-[#0d0f17] p-2 lg:hidden">
-            <nav className="flex min-w-max gap-2">
-              {sections.map((section) => {
-                const Icon = section.icon
-                const active = activeSection === section.id
-
-                return (
-                  <button
-                    key={section.id}
-                    type="button"
-                    onClick={() => navigateToSection(section.id)}
-                    className={`flex items-center gap-2 rounded-lg px-3 py-3 text-xs font-semibold transition ${
-                      active
-                        ? 'border border-red-500/20 bg-red-500/10 text-white'
-                        : 'border border-transparent text-gray-400'
-                    }`}
-                  >
-                    <Icon
-                      size={15}
-                      className={active ? 'text-red-400' : 'text-gray-500'}
-                    />
-                    {section.label}
-                  </button>
-                )
-              })}
-            </nav>
-          </div>
-
-          {/* Desktop sidebar */}
-          <div className="hidden space-y-4 lg:block">
-            <div className="rounded-2xl border border-white/8 bg-[#0d0f17] p-3">
-              <p className="px-3 pb-3 pt-2 text-[10px] font-bold uppercase tracking-[0.18em] text-gray-600">
-                General Settings
-              </p>
-
-              <nav className="space-y-1">
-                {sections.map((section) => {
-                  const Icon = section.icon
-                  const active = activeSection === section.id
-
-                  return (
-                    <button
-                      key={section.id}
-                      type="button"
-                      onClick={() => navigateToSection(section.id)}
-                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-xs font-semibold transition ${
-                        active
-                          ? 'border border-red-500/20 bg-red-500/10 text-white'
-                          : 'border border-transparent text-gray-400 hover:bg-white/4 hover:text-white'
-                      }`}
-                    >
-                      <Icon
-                        size={17}
-                        className={active ? 'text-red-400' : 'text-gray-500'}
-                      />
-
-                      <span className="flex-1">{section.label}</span>
-
-                      {active && (
-                        <ChevronRight size={15} className="text-red-400" />
-                      )}
-                    </button>
-                  )
-                })}
-              </nav>
-            </div>
-
-            <div className="rounded-2xl border border-red-500/15 bg-linear-to-br from-red-950/30 to-[#0d0f17] p-4">
-              <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-red-500/20 bg-red-500/10 text-red-400">
-                <ShieldCheck size={20} />
-              </div>
-
-              <h3 className="text-xs font-bold text-white">
-                Your account matters
-              </h3>
-
-              <p className="mt-2 text-[11px] leading-5 text-gray-500">
-                Keep your login details private and use a strong password to
-                protect your account.
-              </p>
-            </div>
-          </div>
-        </aside>
-
-        {/* Settings content */}
-        <main className="min-w-0 space-y-4 sm:space-y-6">
-          {/* Profile */}
-          <section id="profile" className={`${cardClass} overflow-hidden`}>
-            <div className="border-b border-white/[0.07] px-4 py-4 sm:px-7 sm:py-5">
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-2.5 text-red-400 sm:p-3">
-                  <CircleUserRound size={20} />
-                </div>
-
-                <div className="min-w-0">
-                  <h2 className="text-sm font-bold text-white">
-                    Personal Information
-                  </h2>
-
-                  <p className="mt-1 text-xs text-gray-500">
-                    Manage your profile and profile photo.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-6 p-4 sm:space-y-7 sm:p-7">
-              <div className="flex min-w-0 flex-col gap-4 rounded-xl border border-white/[0.07] bg-black/20 p-4 sm:flex-row sm:items-center sm:rounded-2xl">
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-linear-to-br from-red-600 to-red-950 text-2xl font-black text-white sm:h-20 sm:w-20">
-                  {avatarUrl ? (
-                    <img
-                      src={avatarUrl}
-                      alt="Your profile"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    initials || 'A'
-                  )}
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold text-white">
-                    {currentName}
-                  </p>
-
-                  <p className="mt-1 break-all text-xs text-gray-500">
-                    {user?.email}
-                  </p>
-
-                  <p className="mt-2 text-[10px] leading-5 text-gray-600">
-                    Upload a profile photo from your device. Maximum file size
-                    is 5 MB.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={savingAvatar}
-                  className={secondaryButton}
-                >
-                  {savingAvatar ? (
-                    <Loader2 size={15} className="animate-spin" />
-                  ) : (
-                    <Upload size={15} />
-                  )}
-                  Upload Photo
-                </button>
-
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleAvatarUpload}
-                />
-              </div>
-
-              <form
-                onSubmit={updateProfile}
-                className="space-y-5 border-t border-white/[0.07] pt-6"
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={savingAvatar}
+                aria-label="Change profile photo"
+                className="absolute bottom-0 right-0 w-9 h-9 rounded-full flex items-center justify-center border-2"
+                style={{
+                  background: 'var(--s-accent)',
+                  color: '#fff',
+                  borderColor: 'var(--s-panel)',
+                }}
               >
-                <div>
-                  <label className={labelClass}>Display Name</label>
+                {savingAvatar ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <Camera size={16} />
+                )}
+              </button>
 
-                  <div className="relative">
-                    <User
-                      size={16}
-                      className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-600"
-                    />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={uploadAvatar}
+                className="hidden"
+              />
+            </div>
 
-                    <input
-                      type="text"
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="Enter your display name"
-                      maxLength={50}
-                      required
-                      className={`${inputClass} pl-11`}
-                    />
+            <div className="flex-1 min-w-0 text-center sm:text-left">
+              <h2 className="text-xl font-extrabold truncate">
+                {displayName || 'Anime Tracker User'}
+              </h2>
+              <p className="settings-muted text-sm mt-1 break-all">
+                {user?.email || email}
+              </p>
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-3">
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold"
+                  style={{
+                    background: 'var(--s-accent-soft)',
+                    color: 'var(--s-accent)',
+                  }}
+                >
+                  <ShieldCheck size={13} />
+                  Account settings
+                </span>
+                <span className="settings-muted text-xs">
+                  Profile management
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={savingAvatar}
+              className="settings-btn settings-secondary self-center"
+            >
+              <ImagePlus size={15} />
+              Change photo
+            </button>
+          </div>
+        </div>
+
+        <SettingsMessage message={message} error={error} />
+
+        {(message || error) && <div className="h-5" />}
+
+        {/* Mobile navigation */}
+        <div className="settings-mobile-nav mb-5">
+          {navigation.map((item) => (
+            <SettingsNavButton
+              key={item.id}
+              item={item}
+              active={activeSection === item.id}
+              onClick={() => {
+                clearNotifications()
+                setActiveSection(item.id)
+              }}
+            />
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-[230px_minmax(0,1fr)] gap-5">
+          {/* Desktop navigation */}
+          <aside className="settings-panel settings-desktop-nav p-3 h-fit">
+            <p className="settings-muted text-[10px] font-extrabold uppercase tracking-[1.5px] px-3 py-3">
+              Account center
+            </p>
+
+            <div className="space-y-1">
+              {navigation.map((item) => (
+                <SettingsNavButton
+                  key={item.id}
+                  item={item}
+                  active={activeSection === item.id}
+                  onClick={() => {
+                    clearNotifications()
+                    setActiveSection(item.id)
+                  }}
+                />
+              ))}
+            </div>
+
+            <div className="settings-divider border-t my-4" />
+
+            <div className="px-3 pb-2">
+              <p className="settings-muted text-xs leading-relaxed">
+                Keep your account secure and customize your Anime Tracker
+                experience.
+              </p>
+            </div>
+          </aside>
+
+          {/* Main settings content */}
+          <main className="min-w-0">
+            {/* PROFILE */}
+            {activeSection === 'profile' && (
+              <section className="settings-panel p-5 sm:p-7">
+                <SettingsSectionHeading
+                  icon={User}
+                  title="Edit profile"
+                  description="Update your personal information and profile photo."
+                />
+
+                <form onSubmit={updateProfile} className="space-y-5">
+                  <div>
+                    <label className="settings-label">
+                      Display name
+                    </label>
+                    <div className="relative">
+                      <User
+                        size={17}
+                        className="settings-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      />
+                      <input
+                        type="text"
+                        value={displayName}
+                        onChange={(event) =>
+                          setDisplayName(event.target.value)
+                        }
+                        placeholder="Enter your display name"
+                        maxLength={40}
+                        className="settings-input settings-input-icon"
+                      />
+                    </div>
+                    <p className="settings-muted text-xs mt-2">
+                      This name will be displayed on your profile.
+                    </p>
                   </div>
 
-                  <p className="mt-2 text-[10px] text-gray-600">
-                    Maximum 50 characters.
-                  </p>
+                  <div>
+                    <label className="settings-label">
+                      Email address
+                    </label>
+                    <div className="relative">
+                      <Mail
+                        size={17}
+                        className="settings-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      />
+                      <input
+                        type="email"
+                        value={user?.email || email}
+                        readOnly
+                        className="settings-input settings-input-icon opacity-70 cursor-not-allowed"
+                      />
+                    </div>
+                    <p className="settings-muted text-xs mt-2">
+                      Change your email from the Email address section.
+                    </p>
+                  </div>
+
+                  <div className="settings-divider border-t" />
+
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <p className="settings-muted text-xs">
+                      Your changes will be saved to your account.
+                    </p>
+                    <button
+                      type="submit"
+                      disabled={savingProfile}
+                      className="settings-btn settings-primary"
+                    >
+                      {savingProfile ? (
+                        <Loader2 size={16} className="animate-spin" />
+                      ) : (
+                        <Save size={16} />
+                      )}
+                      {savingProfile ? 'Saving...' : 'Save changes'}
+                    </button>
+                  </div>
+                </form>
+              </section>
+            )}
+
+            {/* EMAIL */}
+            {activeSection === 'email' && (
+              <section className="settings-panel p-5 sm:p-7">
+                <SettingsSectionHeading
+                  icon={Mail}
+                  title="Email address"
+                  description="Manage the email address connected to your account."
+                />
+
+                <div className="settings-subpanel p-4 mb-6 flex items-start gap-3">
+                  <div
+                    className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                    style={{
+                      background: 'var(--s-accent-soft)',
+                      color: 'var(--s-accent)',
+                    }}
+                  >
+                    <ShieldCheck size={18} />
+                  </div>
+                  <div>
+                    <p className="font-bold text-sm">
+                      Keep your email up to date
+                    </p>
+                    <p className="settings-muted text-xs mt-1 leading-relaxed">
+                      Your email is used for account access and important
+                      account notifications. A confirmation may be
+                      required when changing it.
+                    </p>
+                  </div>
                 </div>
 
-                <div>
-                  <label className={labelClass}>Email Address</label>
-
-                  <div className="relative">
-                    <AtSign
-                      size={16}
-                      className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-600"
-                    />
-
+                <form onSubmit={updateEmail} className="space-y-5">
+                  <div>
+                    <label className="settings-label">
+                      Current email
+                    </label>
                     <input
                       type="email"
                       value={user?.email || ''}
-                      disabled
-                      className={`${inputClass} cursor-not-allowed pl-11 text-gray-500`}
+                      readOnly
+                      className="settings-input opacity-70 cursor-not-allowed"
                     />
                   </div>
-                </div>
 
-                <div className="flex justify-end border-t border-white/[0.07] pt-5">
-                  <button
-                    type="submit"
-                    disabled={savingProfile}
-                    className={primaryButton}
-                  >
-                    {savingProfile ? (
-                      <Loader2 size={15} className="animate-spin" />
-                    ) : (
-                      <Save size={15} />
-                    )}
-                    Save Changes
-                  </button>
-                </div>
-              </form>
-            </div>
-          </section>
-
-          {/* Email */}
-          <section className={`${cardClass} overflow-hidden`}>
-            <div className="border-b border-white/[0.07] px-4 py-4 sm:px-7 sm:py-5">
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-2.5 text-red-400 sm:p-3">
-                  <Mail size={20} />
-                </div>
-
-                <div>
-                  <h2 className="text-sm font-bold text-white">
-                    Email Address
-                  </h2>
-
-                  <p className="mt-1 text-xs text-gray-500">
-                    Update the email connected to your account.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4 sm:p-7">
-              <div className="mb-5 rounded-xl border border-white/[0.07] bg-black/20 p-4">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
-                  Current email
-                </p>
-
-                <p className="mt-2 break-all text-sm font-semibold text-white">
-                  {user?.email || 'No email available'}
-                </p>
-              </div>
-
-              <form onSubmit={updateEmail} className="space-y-5">
-                <div>
-                  <label className={labelClass}>New Email Address</label>
-
-                  <div className="relative">
-                    <Mail
-                      size={16}
-                      className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-600"
-                    />
-
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="Enter your new email address"
-                      required
-                      className={`${inputClass} pl-11`}
-                    />
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3 rounded-xl border border-yellow-500/15 bg-yellow-500/5 p-3 sm:p-4">
-                  <AlertCircle
-                    size={17}
-                    className="mt-0.5 shrink-0 text-yellow-500"
-                  />
-
-                  <p className="text-xs leading-5 text-yellow-500/80">
-                    Supabase may send a confirmation link to your inbox. Your
-                    email change might not take effect until you complete
-                    verification.
-                  </p>
-                </div>
-
-                <div className="flex justify-end border-t border-white/[0.07] pt-5">
-                  <button
-                    type="submit"
-                    disabled={savingEmail}
-                    className={secondaryButton}
-                  >
-                    {savingEmail ? (
-                      <Loader2 size={15} className="animate-spin" />
-                    ) : (
-                      <Mail size={15} />
-                    )}
-                    Update Email
-                  </button>
-                </div>
-              </form>
-            </div>
-          </section>
-
-          {/* Security */}
-          <section id="security" className={`${cardClass} overflow-hidden`}>
-            <div className="border-b border-white/[0.07] px-4 py-4 sm:px-7 sm:py-5">
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-2.5 text-red-400 sm:p-3">
-                  <Shield size={20} />
-                </div>
-
-                <div>
-                  <h2 className="text-sm font-bold text-white">
-                    Security & Password
-                  </h2>
-
-                  <p className="mt-1 text-xs text-gray-500">
-                    Manage your password and account security.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-5 p-4 sm:p-7">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-white/[0.07] bg-black/20 p-4">
-                  <ShieldCheck size={18} className="mb-3 text-green-400" />
-
-                  <p className="text-sm font-bold text-white">
-                    Authentication enabled
-                  </p>
-
-                  <p className="mt-1 text-[10px] text-gray-600">
-                    Your account uses Supabase authentication.
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-white/[0.07] bg-black/20 p-4">
-                  <KeyRound size={18} className="mb-3 text-red-400" />
-
-                  <p className="text-sm font-bold text-white">
-                    Password security
-                  </p>
-
-                  <p className="mt-1 text-[10px] text-gray-600">
-                    Choose a unique and strong password.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-col items-stretch justify-between gap-4 rounded-xl border border-white/[0.07] bg-black/20 p-4 sm:flex-row sm:items-center sm:p-5">
-                <div>
-                  <p className="text-sm font-bold text-white">
-                    Change your password
-                  </p>
-
-                  <p className="mt-1 text-xs text-gray-500">
-                    A secure popup will guide you through the process.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearMessages()
-                    setPasswordModalOpen(true)
-                  }}
-                  className={primaryButton}
-                >
-                  <Lock size={15} />
-                  Change Password
-                  <ArrowRight size={14} />
-                </button>
-              </div>
-            </div>
-          </section>
-
-          {/* Appearance */}
-          <section id="appearance" className={`${cardClass} overflow-hidden`}>
-            <div className="border-b border-white/[0.07] px-4 py-4 sm:px-7 sm:py-5">
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-2.5 text-red-400 sm:p-3">
-                  <Palette size={20} />
-                </div>
-
-                <div>
-                  <h2 className="text-sm font-bold text-white">
-                    Appearance & Display
-                  </h2>
-
-                  <p className="mt-1 text-xs text-gray-500">
-                    Choose how Anime Tracker looks across the app.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-3 p-4 sm:space-y-4 sm:p-7">
-              {THEMES.map((item) => {
-                const Icon = item.icon
-                const selected = theme === item.id
-
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => changeTheme(item.id)}
-                    className={`flex w-full min-w-0 items-center gap-3 rounded-xl border p-3 text-left transition sm:gap-4 sm:rounded-2xl sm:p-4 ${
-                      selected
-                        ? 'border-red-500/50 bg-red-500/[0.07] ring-1 ring-red-500/20'
-                        : 'border-white/10 bg-black/20 hover:border-white/20'
-                    }`}
-                  >
-                    <div
-                      className={`h-12 w-16 shrink-0 overflow-hidden rounded-lg border border-white/10 p-2 sm:h-14 sm:w-20 sm:rounded-xl ${item.preview}`}
-                    >
-                      <div className="mb-2 flex gap-1">
-                        <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
-                        <span className="h-1.5 w-1.5 rounded-full bg-white/30" />
-                        <span className="h-1.5 w-1.5 rounded-full bg-white/20" />
-                      </div>
-
-                      <div className="flex gap-1">
-                        <div className={`h-5 w-3 rounded sm:h-6 ${item.accent}`} />
-
-                        <div className="flex-1 space-y-1">
-                          <div className="h-1.5 rounded bg-white/30" />
-                          <div className="h-1.5 w-2/3 rounded bg-white/15" />
-                        </div>
-                      </div>
+                  <div>
+                    <label className="settings-label">
+                      New email address
+                    </label>
+                    <div className="relative">
+                      <AtSign
+                        size={17}
+                        className="settings-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      />
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(event) => setEmail(event.target.value)}
+                        placeholder="Enter your new email"
+                        required
+                        className="settings-input settings-input-icon"
+                      />
                     </div>
+                  </div>
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Icon size={16} className="shrink-0 text-red-400" />
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={savingEmail}
+                      className="settings-btn settings-primary"
+                    >
+                      {savingEmail ? (
+                        <Loader2 size={16} className="animate-spin" />
+                      ) : (
+                        <Mail size={16} />
+                      )}
+                      {savingEmail ? 'Updating...' : 'Update email'}
+                    </button>
+                  </div>
+                </form>
+              </section>
+            )}
 
-                        <p className="text-xs font-bold text-white sm:text-sm">
-                          {item.name}
-                        </p>
-                      </div>
+            {/* SECURITY */}
+            {activeSection === 'security' && (
+              <section className="settings-panel p-5 sm:p-7">
+                <SettingsSectionHeading
+                  icon={ShieldCheck}
+                  title="Password & security"
+                  description="Protect your account and keep your information safe."
+                />
 
-                      <p className="mt-1 text-[10px] leading-4 text-gray-500 sm:text-xs">
-                        {item.description}
+                <div className="settings-subpanel p-4 sm:p-5 mb-5">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className="w-11 h-11 rounded-xl flex items-center justify-center"
+                      style={{
+                        background: 'var(--s-accent-soft)',
+                        color: 'var(--s-accent)',
+                      }}
+                    >
+                      <KeyRound size={21} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-bold text-sm">
+                        Account password
+                      </p>
+                      <p className="settings-muted text-xs mt-1">
+                        Change your password regularly to protect your
+                        account.
                       </p>
                     </div>
-
                     <span
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
-                        selected
-                          ? 'border-red-500 bg-red-600 text-white'
-                          : 'border-white/20 text-transparent'
-                      }`}
+                      className="text-xs font-bold rounded-full px-2.5 py-1"
+                      style={{
+                        background: 'rgba(22,163,106,.10)',
+                        color: '#16a36a',
+                      }}
                     >
-                      <Check size={13} />
+                      Protected
                     </span>
-                  </button>
-                )
-              })}
+                  </div>
 
-              <p className="text-[10px] leading-5 text-gray-600">
-                Your selection is saved on this device and will remain active
-                after refreshing the page.
+                  <div className="settings-divider border-t my-5" />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearNotifications()
+                      setPasswordModal(true)
+                    }}
+                    className="settings-btn settings-primary w-full sm:w-auto"
+                  >
+                    <Lock size={16} />
+                    Change password
+                  </button>
+                </div>
+
+                <div className="settings-subpanel p-4">
+                  <div className="flex items-start gap-3">
+                    <ShieldCheck
+                      size={19}
+                      className="shrink-0 mt-0.5"
+                      style={{ color: 'var(--s-accent)' }}
+                    />
+                    <div>
+                      <p className="font-bold text-sm">
+                        Security tips
+                      </p>
+                      <ul className="settings-muted text-xs mt-2 space-y-2 leading-relaxed">
+                        <li>• Use a password that is difficult to guess.</li>
+                        <li>• Avoid reusing passwords from other websites.</li>
+                        <li>• Never share your password with anyone.</li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* APPEARANCE */}
+            {activeSection === 'appearance' && (
+              <section className="settings-panel p-5 sm:p-7">
+                <SettingsSectionHeading
+                  icon={Palette}
+                  title="Appearance"
+                  description="Choose the look and feel of your Anime Tracker."
+                />
+
+                <div className="mb-5">
+                  <h3 className="font-bold text-sm mb-1">
+                    Choose a theme
+                  </h3>
+                  <p className="settings-muted text-xs">
+                    Your theme preference is saved automatically.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {THEMES.map((item) => {
+                    const Icon = item.icon
+                    const selected = theme === item.id
+
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => changeTheme(item.id)}
+                        className={`settings-theme-card ${
+                          selected ? 'selected' : ''
+                        }`}
+                      >
+                        <div
+                          className="h-24 rounded-xl overflow-hidden p-2 mb-3"
+                          style={{
+                            background: item.preview[0],
+                            border: '1px solid rgba(128,128,128,.2)',
+                          }}
+                        >
+                          <div
+                            className="h-full rounded-lg p-2 flex gap-2"
+                            style={{ background: item.preview[1] }}
+                          >
+                            <div
+                              className="w-5 rounded-md opacity-80"
+                              style={{
+                                background: item.preview[2],
+                              }}
+                            />
+                            <div className="flex-1 flex flex-col gap-2">
+                              <div
+                                className="h-2 w-3/4 rounded-full"
+                                style={{
+                                  background: 'rgba(128,128,128,.45)',
+                                }}
+                              />
+                              <div
+                                className="h-2 w-1/2 rounded-full"
+                                style={{
+                                  background: 'rgba(128,128,128,.25)',
+                                }}
+                              />
+                              <div
+                                className="flex-1 rounded-md mt-1"
+                                style={{
+                                  background: 'rgba(128,128,128,.16)',
+                                }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Icon
+                              size={16}
+                              style={{
+                                color: selected
+                                  ? 'var(--s-accent)'
+                                  : 'var(--s-muted)',
+                              }}
+                            />
+                            <span className="font-bold text-sm">
+                              {item.name}
+                            </span>
+                          </div>
+                          {selected && (
+                            <Check
+                              size={17}
+                              style={{ color: 'var(--s-accent)' }}
+                            />
+                          )}
+                        </div>
+
+                        <p className="settings-muted text-xs mt-1 text-left">
+                          {item.description}
+                        </p>
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div className="settings-subpanel p-4 mt-5 flex items-center gap-3">
+                  <Monitor
+                    size={19}
+                    style={{ color: 'var(--s-accent)' }}
+                  />
+                  <div>
+                    <p className="font-bold text-sm">
+                      Theme preference
+                    </p>
+                    <p className="settings-muted text-xs mt-1">
+                      Currently using the {theme} theme.
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* ACCOUNT */}
+            {activeSection === 'account' && (
+              <section className="settings-panel p-5 sm:p-7">
+                <SettingsSectionHeading
+                  icon={SettingsIcon}
+                  title="Account"
+                  description="Manage your Anime Tracker account."
+                />
+
+                <div className="settings-subpanel p-4 sm:p-5 mb-5">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className="w-11 h-11 rounded-xl flex items-center justify-center"
+                      style={{
+                        background: 'var(--s-accent-soft)',
+                        color: 'var(--s-accent)',
+                      }}
+                    >
+                      <User size={21} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm">
+                        Signed in account
+                      </p>
+                      <p className="settings-muted text-xs mt-1 break-all">
+                        {user?.email || 'No email available'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  className="rounded-xl p-4 sm:p-5"
+                  style={{
+                    background: 'rgba(239,68,68,.055)',
+                    border: '1px solid rgba(239,68,68,.17)',
+                  }}
+                >
+                  <div className="flex items-start gap-3 mb-4">
+                    <div
+                      className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                      style={{
+                        background: 'rgba(239,68,68,.12)',
+                        color: '#ef5555',
+                      }}
+                    >
+                      <LogOut size={19} />
+                    </div>
+                    <div>
+                      <p className="font-bold text-sm">
+                        Sign out
+                      </p>
+                      <p className="settings-muted text-xs mt-1 leading-relaxed">
+                        Sign out of your account on this device. You can
+                        sign back in whenever you want.
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    disabled={loggingOut}
+                    className="settings-btn settings-danger w-full sm:w-auto"
+                  >
+                    {loggingOut ? (
+                      <Loader2 size={16} className="animate-spin" />
+                    ) : (
+                      <LogOut size={16} />
+                    )}
+                    {loggingOut ? 'Signing out...' : 'Sign out'}
+                  </button>
+                </div>
+              </section>
+            )}
+
+            <div className="flex items-center justify-between gap-3 px-1 mt-4">
+              <p className="settings-muted text-xs">
+                {activeItem?.label || 'Settings'}
+              </p>
+              <p className="settings-muted text-xs">
+                Anime Tracker
               </p>
             </div>
-          </section>
-
-          {/* Account */}
-          <section id="account" className={`${cardClass} overflow-hidden`}>
-            <div className="border-b border-white/[0.07] px-4 py-4 sm:px-7 sm:py-5">
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-2.5 text-red-400 sm:p-3">
-                  <Settings size={20} />
-                </div>
-
-                <div>
-                  <h2 className="text-sm font-bold text-white">
-                    Account Management
-                  </h2>
-
-                  <p className="mt-1 text-xs text-gray-500">
-                    Manage your current account session.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4 sm:p-7">
-              <div className="mb-5 flex items-start gap-3 rounded-xl border border-white/[0.07] bg-black/20 p-4">
-                <div className="rounded-lg bg-white/5 p-2.5 text-gray-400">
-                  <ShieldCheck size={18} />
-                </div>
-
-                <div>
-                  <p className="text-xs font-bold text-white">
-                    Account session
-                  </p>
-
-                  <p className="mt-1 text-[11px] leading-5 text-gray-500">
-                    You are currently signed in to Anime Tracker. Signing out
-                    will end your current session.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-col justify-between gap-4 rounded-xl border border-red-500/15 bg-red-500/4 p-4 sm:flex-row sm:items-center">
-                <div>
-                  <h3 className="text-sm font-bold text-white">
-                    Sign out of your account
-                  </h3>
-
-                  <p className="mt-1 text-xs text-gray-500">
-                    You can sign in again whenever you want.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  disabled={loggingOut}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-5 py-3.5 text-xs font-bold text-red-400 transition hover:bg-red-500/20 disabled:opacity-50 sm:w-auto"
-                >
-                  {loggingOut ? (
-                    <Loader2 size={15} className="animate-spin" />
-                  ) : (
-                    <LogOut size={15} />
-                  )}
-
-                  Sign Out
-
-                  {!loggingOut && <ArrowRight size={14} />}
-                </button>
-              </div>
-            </div>
-          </section>
-
-          {/* Footer */}
-          <div className="flex flex-col items-center justify-between gap-2 py-3 text-[10px] text-gray-600 sm:flex-row">
-            <span className="flex items-center gap-2">
-              <Settings size={13} />
-              Anime Tracker · Account Center
-            </span>
-
-            <span className="flex items-center gap-1.5">
-              <ShieldCheck size={12} className="text-green-500" />
-              Account settings
-            </span>
-          </div>
-        </main>
+          </main>
+        </div>
       </div>
 
-      {/* Password modal */}
-      {passwordModalOpen && (
+      {/* CHANGE PASSWORD MODAL */}
+      {passwordModal && (
         <div
-          className="fixed inset-0 z-100 flex items-center justify-center overflow-y-auto bg-black/85 p-3 backdrop-blur-md sm:p-4"
+          className="settings-modal-backdrop"
           onMouseDown={(event) => {
-            if (
-              event.target === event.currentTarget &&
-              !savingPassword
-            ) {
-              setPasswordModalOpen(false)
+            if (event.target === event.currentTarget) {
+              setPasswordModal(false)
+              setNewPassword('')
+              setConfirmPassword('')
+              clearNotifications()
             }
           }}
         >
           <div
+            className="settings-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="password-modal-title"
-            className="my-auto max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#10121b] shadow-2xl shadow-black/60 sm:rounded-3xl"
           >
-            <div className="relative border-b border-white/10 bg-linear-to-br from-red-950/50 to-transparent p-5 sm:p-6">
-              <button
-                type="button"
-                onClick={() => setPasswordModalOpen(false)}
-                disabled={savingPassword}
-                className="absolute right-4 top-4 rounded-lg p-2 text-gray-400 transition hover:bg-white/10 hover:text-white sm:right-5 sm:top-5"
-                aria-label="Close password dialog"
-              >
-                <X size={18} />
-              </button>
-
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-red-500/20 bg-red-500/10 text-red-400">
-                <KeyRound size={23} />
+            <div className="flex items-start justify-between gap-4 mb-6">
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-11 h-11 rounded-xl flex items-center justify-center"
+                  style={{
+                    background: 'var(--s-accent-soft)',
+                    color: 'var(--s-accent)',
+                  }}
+                >
+                  <Lock size={20} />
+                </div>
+                <div>
+                  <h2
+                    id="password-modal-title"
+                    className="font-extrabold text-lg"
+                  >
+                    Change password
+                  </h2>
+                  <p className="settings-muted text-xs mt-1">
+                    Create a new secure password.
+                  </p>
+                </div>
               </div>
 
-              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-red-400">
-                Account security
-              </p>
-
-              <h2
-                id="password-modal-title"
-                className="mt-2 text-xl font-black text-white"
+              <button
+                type="button"
+                onClick={() => {
+                  setPasswordModal(false)
+                  setNewPassword('')
+                  setConfirmPassword('')
+                  clearNotifications()
+                }}
+                className="settings-btn settings-secondary !p-2!"
+                aria-label="Close password dialog"
               >
-                Change Password
-              </h2>
-
-              <p className="mt-2 text-xs leading-5 text-gray-400">
-                Create a strong new password to keep your account protected.
-              </p>
+                <X size={17} />
+              </button>
             </div>
 
-            <form onSubmit={updatePassword} className="space-y-5 p-4 sm:p-6">
+            <form onSubmit={updatePassword} className="space-y-4">
               <div>
-                <label className={labelClass}>New Password</label>
-
+                <label className="settings-label">
+                  New password
+                </label>
                 <div className="relative">
-                  <Lock
-                    size={16}
-                    className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-600"
-                  />
-
                   <input
                     type={showPassword ? 'text' : 'password'}
                     value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Enter your new password"
-                    minLength={6}
+                    onChange={(event) =>
+                      setNewPassword(event.target.value)
+                    }
+                    placeholder="Enter new password"
                     required
-                    autoFocus
-                    className={`${inputClass} pl-11 pr-12`}
+                    minLength={6}
+                    className="settings-input pr-12"
                   />
-
                   <button
                     type="button"
                     onClick={() => setShowPassword((value) => !value)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white"
-                    aria-label="Toggle password visibility"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 settings-muted"
+                    aria-label={
+                      showPassword ? 'Hide password' : 'Show password'
+                    }
                   >
                     {showPassword ? (
-                      <EyeOff size={17} />
+                      <EyeOff size={18} />
                     ) : (
-                      <Eye size={17} />
+                      <Eye size={18} />
                     )}
                   </button>
                 </div>
 
-                {newPassword && (
-                  <div className="mt-3">
-                    <div className="mb-2 flex justify-between">
-                      <span className="text-[10px] text-gray-500">
-                        Password strength
-                      </span>
+                <div className="flex gap-1.5 mt-3">
+                  {[1, 2, 3].map((level) => (
+                    <div
+                      key={level}
+                      className="h-1.5 flex-1 rounded-full"
+                      style={{
+                        background:
+                          passwordStrength >= level
+                            ? level === 1
+                              ? '#ef5555'
+                              : level === 2
+                                ? '#e5a23b'
+                                : '#16a36a'
+                            : 'var(--s-border)',
+                      }}
+                    />
+                  ))}
+                </div>
 
-                      <span
-                        className={`text-[10px] font-bold ${
-                          passwordScore >= 3
-                            ? 'text-green-400'
-                            : 'text-red-400'
-                        }`}
-                      >
-                        {strengthLabels[passwordScore]}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {[0, 1, 2, 3].map((item) => (
-                        <div
-                          key={item}
-                          className={`h-1.5 rounded-full ${
-                            item < passwordScore
-                              ? strengthColors[passwordScore]
-                              : 'bg-white/10'
-                          }`}
-                        />
-                      ))}
-                    </div>
-
-                    <p className="mt-2 text-[10px] text-gray-600">
-                      Use 8+ characters, uppercase letters, numbers and
-                      symbols.
-                    </p>
-                  </div>
-                )}
+                <p className="settings-muted text-xs mt-2">
+                  {passwordStrength === 0
+                    ? 'Password strength'
+                    : passwordStrength === 1
+                      ? 'Too short'
+                      : passwordStrength === 2
+                        ? 'Moderate password'
+                        : 'Good password'}
+                </p>
               </div>
 
               <div>
-                <label className={labelClass}>
-                  Confirm New Password
+                <label className="settings-label">
+                  Confirm new password
                 </label>
-
                 <div className="relative">
-                  <Lock
-                    size={16}
-                    className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-600"
-                  />
-
                   <input
                     type={showConfirmPassword ? 'text' : 'password'}
                     value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    onChange={(event) =>
+                      setConfirmPassword(event.target.value)
+                    }
                     placeholder="Confirm your new password"
-                    minLength={6}
                     required
-                    className={`${inputClass} pl-11 pr-12`}
+                    className="settings-input pr-12"
                   />
-
                   <button
                     type="button"
                     onClick={() =>
                       setShowConfirmPassword((value) => !value)
                     }
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white"
-                    aria-label="Toggle confirmation visibility"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 settings-muted"
+                    aria-label={
+                      showConfirmPassword
+                        ? 'Hide confirmation'
+                        : 'Show confirmation'
+                    }
                   >
                     {showConfirmPassword ? (
-                      <EyeOff size={17} />
+                      <EyeOff size={18} />
                     ) : (
-                      <Eye size={17} />
+                      <Eye size={18} />
                     )}
                   </button>
                 </div>
+              </div>
 
-                {confirmPassword && (
-                  <p
-                    className={`mt-2 flex items-center gap-1.5 text-[10px] ${
-                      newPassword === confirmPassword
-                        ? 'text-green-400'
-                        : 'text-red-400'
-                    }`}
-                  >
-                    {newPassword === confirmPassword ? (
-                      <CheckCircle2 size={13} />
-                    ) : (
-                      <AlertCircle size={13} />
-                    )}
-
-                    {newPassword === confirmPassword
-                      ? 'Passwords match'
-                      : 'Passwords do not match'}
+              {newPassword &&
+                confirmPassword &&
+                newPassword !== confirmPassword && (
+                  <p className="text-xs font-semibold text-red-500">
+                    Passwords do not match.
                   </p>
                 )}
-              </div>
 
-              <div className="flex items-start gap-2 rounded-xl border border-white/8 bg-black/20 p-3 text-[10px] leading-5 text-gray-500">
-                <ShieldCheck size={15} className="mt-0.5 shrink-0 text-green-400" />
-                Your password is securely updated through Supabase
-                Authentication.
-              </div>
-
-              <div className="flex flex-col gap-3 pt-1 sm:flex-row">
+              <div className="flex flex-col-reverse sm:flex-row gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setPasswordModalOpen(false)}
-                  disabled={savingPassword}
-                  className={`${secondaryButton} flex-1`}
+                  onClick={() => {
+                    setPasswordModal(false)
+                    setNewPassword('')
+                    setConfirmPassword('')
+                  }}
+                  className="settings-btn settings-secondary flex-1"
                 >
                   Cancel
                 </button>
@@ -1237,18 +1487,17 @@ function SettingsPage() {
                   type="submit"
                   disabled={
                     savingPassword ||
-                    !newPassword ||
-                    !confirmPassword
+                    newPassword.length < 6 ||
+                    newPassword !== confirmPassword
                   }
-                  className={`${primaryButton} flex-1`}
+                  className="settings-btn settings-primary flex-1"
                 >
                   {savingPassword ? (
-                    <Loader2 size={15} className="animate-spin" />
+                    <Loader2 size={16} className="animate-spin" />
                   ) : (
-                    <Save size={15} />
+                    <Check size={16} />
                   )}
-
-                  Save Password
+                  {savingPassword ? 'Updating...' : 'Update password'}
                 </button>
               </div>
             </form>
@@ -1258,5 +1507,3 @@ function SettingsPage() {
     </div>
   )
 }
-
-export default SettingsPage

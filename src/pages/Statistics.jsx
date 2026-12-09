@@ -10,7 +10,6 @@ import {
   Pause,
   XCircle,
   Star,
-  Loader2,
   Film,
   Tags,
   Timer,
@@ -155,12 +154,10 @@ async function fetchAniListGenres(animeIds) {
   const ids = [...animeIds].sort((a, b) => a - b)
   const cacheKey = ids.join(',')
 
-  // Return previously fetched genre information.
   if (genreCache.has(cacheKey)) {
     return genreCache.get(cacheKey)
   }
 
-  // Reuse an existing request instead of sending duplicates.
   if (genreRequests.has(cacheKey)) {
     return genreRequests.get(cacheKey)
   }
@@ -207,9 +204,7 @@ async function fetchAniListGenres(animeIds) {
             'AniList is receiving too many requests. Please try again later.'
           )
 
-          if (attempt < 2) {
-            continue
-          }
+          if (attempt < 2) continue
 
           throw lastError
         }
@@ -230,7 +225,6 @@ async function fetchAniListGenres(animeIds) {
 
         const media = result.data?.Page?.media || []
 
-        // Cache only successful responses.
         genreCache.set(cacheKey, media)
 
         return media
@@ -261,6 +255,345 @@ function formatNumber(value) {
   return Number(value || 0).toLocaleString()
 }
 
+// --------------------------------------------------
+// Theme styles
+// --------------------------------------------------
+
+function StatisticsStyles() {
+  return (
+    <style>{`
+      .statistics-page {
+        --st-page: #08090d;
+        --st-panel: #0d0f17;
+        --st-raised: rgba(255,255,255,0.035);
+        --st-border: rgba(255,255,255,0.075);
+        --st-text: #f9fafb;
+        --st-muted: #9ca3af;
+        --st-subtle: #6b7280;
+        --st-track: rgba(255,255,255,0.07);
+        --st-skeleton: #20232e;
+        --st-highlight: #343846;
+      }
+
+      html[data-theme="light"] .statistics-page {
+        --st-page: #f5f6fa;
+        --st-panel: #ffffff;
+        --st-raised: rgba(15,23,42,0.035);
+        --st-border: rgba(15,23,42,0.11);
+        --st-text: #171923;
+        --st-muted: #4b5563;
+        --st-subtle: #6b7280;
+        --st-track: rgba(15,23,42,0.09);
+        --st-skeleton: #e5e7eb;
+        --st-highlight: #f8fafc;
+      }
+
+      html[data-theme="red"] .statistics-page {
+        --st-page: #100709;
+        --st-panel: #1a0c11;
+        --st-raised: rgba(229,9,20,0.055);
+        --st-border: rgba(229,9,20,0.17);
+        --st-text: #fff5f5;
+        --st-muted: #d1aeb2;
+        --st-subtle: #a47e84;
+        --st-track: rgba(255,255,255,0.08);
+        --st-skeleton: #351820;
+        --st-highlight: #51232d;
+      }
+
+      .statistics-page .stats-panel {
+        background: var(--st-panel);
+        border-color: var(--st-border);
+      }
+
+      .statistics-page .stats-text {
+        color: var(--st-text);
+      }
+
+      .statistics-page .stats-muted {
+        color: var(--st-muted);
+      }
+
+      .statistics-page .stats-subtle {
+        color: var(--st-subtle);
+      }
+
+      .statistics-page .stats-raised {
+        background: var(--st-raised);
+        border-color: var(--st-border);
+      }
+
+      .statistics-page .stats-track {
+        background: var(--st-track);
+      }
+
+      html[data-theme="light"] .statistics-page .text-white {
+        color: var(--st-text) !important;
+      }
+
+      html[data-theme="light"] .statistics-page .text-gray-200,
+      html[data-theme="light"] .statistics-page .text-gray-300 {
+        color: #374151 !important;
+      }
+
+      html[data-theme="light"] .statistics-page .text-gray-400 {
+        color: #4b5563 !important;
+      }
+
+      html[data-theme="light"] .statistics-page .text-gray-500 {
+        color: #6b7280 !important;
+      }
+
+      html[data-theme="light"] .statistics-page .text-gray-600 {
+        color: #9ca3af !important;
+      }
+
+      html[data-theme="light"] .statistics-page [class*="border-white"] {
+        border-color: rgba(15,23,42,0.11) !important;
+      }
+
+      html[data-theme="light"] .statistics-page [class*="bg-white/"] {
+        background-color: rgba(15,23,42,0.035);
+      }
+
+      html[data-theme="light"] .statistics-page [class*="bg-\\\\[#0d0f17\\\\]"] {
+        background-color: #ffffff !important;
+      }
+
+      html[data-theme="light"] .statistics-page .bg-\\\\[\\\\#0d0f17\\\\] {
+        background-color: #ffffff !important;
+      }
+
+      html[data-theme="light"] .statistics-page .text-red-400 {
+        color: #dc2626;
+      }
+
+      .statistics-skeleton {
+        background: var(--st-skeleton);
+        overflow: hidden;
+        position: relative;
+        border-radius: 9px;
+      }
+
+      .statistics-skeleton::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        transform: translateX(-100%);
+        background: linear-gradient(
+          90deg,
+          transparent,
+          var(--st-highlight),
+          transparent
+        );
+        animation: statisticsShimmer 1.45s infinite;
+      }
+
+      @keyframes statisticsShimmer {
+        100% {
+          transform: translateX(100%);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .statistics-skeleton::after {
+          animation: none;
+        }
+      }
+    `}</style>
+  )
+}
+
+// --------------------------------------------------
+// Skeleton components
+// --------------------------------------------------
+
+function SkeletonBlock({ className = '' }) {
+  return (
+    <div className={`statistics-skeleton ${className}`} />
+  )
+}
+
+function StatCardSkeleton() {
+  return (
+    <div className="stats-panel relative overflow-hidden rounded-2xl border p-4 sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-3">
+          <SkeletonBlock className="h-3 w-24" />
+          <SkeletonBlock className="h-9 w-20" />
+          <SkeletonBlock className="h-3 w-32" />
+        </div>
+        <SkeletonBlock className="h-11 w-11 rounded-xl" />
+      </div>
+      <SkeletonBlock className="mt-5 h-1 w-full" />
+    </div>
+  )
+}
+
+function PanelSkeleton({ children, className = '' }) {
+  return (
+    <div className={`stats-panel rounded-2xl border p-4 sm:p-5 ${className}`}>
+      {children}
+    </div>
+  )
+}
+
+function SectionHeadingSkeleton() {
+  return (
+    <div className="mb-5 flex items-center gap-3">
+      <SkeletonBlock className="h-10 w-10 shrink-0 rounded-xl" />
+      <div className="flex-1 space-y-2">
+        <SkeletonBlock className="h-4 w-40 max-w-full" />
+        <SkeletonBlock className="h-3 w-56 max-w-full" />
+      </div>
+    </div>
+  )
+}
+
+function StatisticsSkeleton() {
+  return (
+    <div className="statistics-page min-w-0 space-y-6 pb-28 sm:pb-10">
+      <StatisticsStyles />
+
+      {/* Header skeleton */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="w-full space-y-3">
+          <SkeletonBlock className="h-3 w-36" />
+          <SkeletonBlock className="h-8 w-72 max-w-full sm:h-10" />
+          <SkeletonBlock className="h-3 w-full max-w-xl" />
+          <SkeletonBlock className="h-3 w-4/5 max-w-md" />
+        </div>
+
+        <SkeletonBlock className="h-10 w-48 max-w-full rounded-xl" />
+      </div>
+
+      {/* Main statistics */}
+      <div>
+        <div className="mb-3 flex items-center gap-2">
+          <SkeletonBlock className="h-5 w-5 rounded-md" />
+          <SkeletonBlock className="h-4 w-36" />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <StatCardSkeleton key={index} />
+          ))}
+        </div>
+      </div>
+
+      {/* Completion progress */}
+      <PanelSkeleton>
+        <SectionHeadingSkeleton />
+
+        <div className="space-y-4">
+          <div className="flex justify-between">
+            <SkeletonBlock className="h-3 w-40" />
+            <SkeletonBlock className="h-5 w-12" />
+          </div>
+
+          <SkeletonBlock className="h-3 w-full rounded-full" />
+          <SkeletonBlock className="h-3 w-64 max-w-full" />
+
+          <div className="grid grid-cols-2 gap-3 sm:w-64">
+            <SkeletonBlock className="h-24 rounded-xl" />
+            <SkeletonBlock className="h-24 rounded-xl" />
+          </div>
+        </div>
+      </PanelSkeleton>
+
+      {/* Watch time and episodes */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {Array.from({ length: 2 }).map((_, index) => (
+          <PanelSkeleton key={index}>
+            <SectionHeadingSkeleton />
+            <SkeletonBlock className="h-36 rounded-xl" />
+            <SkeletonBlock className="mt-3 h-3 w-4/5" />
+          </PanelSkeleton>
+        ))}
+      </div>
+
+      {/* Genres */}
+      <PanelSkeleton>
+        <SectionHeadingSkeleton />
+
+        <div className="space-y-5">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div key={index}>
+              <div className="mb-2 flex justify-between">
+                <SkeletonBlock className="h-3 w-28" />
+                <SkeletonBlock className="h-3 w-16" />
+              </div>
+              <SkeletonBlock className="h-2 w-full rounded-full" />
+            </div>
+          ))}
+        </div>
+      </PanelSkeleton>
+
+      {/* Genre chart */}
+      <PanelSkeleton>
+        <SectionHeadingSkeleton />
+        <SkeletonBlock className="h-64 w-full rounded-xl" />
+      </PanelSkeleton>
+
+      {/* Top-rated anime */}
+      <PanelSkeleton>
+        <SectionHeadingSkeleton />
+
+        <div className="space-y-3">
+          {Array.from({ length: 5 }).map((_, index) => (
+            <div
+              key={index}
+              className="stats-raised flex items-center gap-3 rounded-xl border p-3"
+            >
+              <SkeletonBlock className="h-8 w-8 shrink-0 rounded-lg" />
+              <SkeletonBlock className="h-14 w-10 shrink-0 rounded-md" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <SkeletonBlock className="h-3 w-3/4" />
+                <SkeletonBlock className="h-3 w-28" />
+              </div>
+              <SkeletonBlock className="h-9 w-14 shrink-0 rounded-lg" />
+            </div>
+          ))}
+        </div>
+      </PanelSkeleton>
+
+      {/* Collection chart */}
+      <PanelSkeleton>
+        <SectionHeadingSkeleton />
+        <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-2">
+          <SkeletonBlock className="mx-auto h-56 w-56 rounded-full" />
+          <div className="grid grid-cols-2 gap-2">
+            {Array.from({ length: 5 }).map((_, index) => (
+              <SkeletonBlock key={index} className="h-12 rounded-lg" />
+            ))}
+          </div>
+        </div>
+      </PanelSkeleton>
+
+      {/* Status cards */}
+      <PanelSkeleton>
+        <SectionHeadingSkeleton />
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, index) => (
+            <div key={index} className="stats-raised rounded-xl border p-4">
+              <SkeletonBlock className="mb-3 h-9 w-9 rounded-lg" />
+              <SkeletonBlock className="h-3 w-20" />
+              <SkeletonBlock className="mt-2 h-7 w-12" />
+              <SkeletonBlock className="mt-4 h-2 w-full rounded-full" />
+              <SkeletonBlock className="mt-3 h-3 w-24" />
+            </div>
+          ))}
+        </div>
+      </PanelSkeleton>
+    </div>
+  )
+}
+
+// --------------------------------------------------
+// Reusable dashboard components
+// --------------------------------------------------
+
 function StatCard({
   title,
   value,
@@ -270,7 +603,7 @@ function StatCard({
   iconBg,
 }) {
   return (
-    <div className="group relative min-w-0 overflow-hidden rounded-2xl border border-white/[0.07] bg-[#0d0f17] p-4 transition-all duration-300 hover:border-white/15 sm:p-5">
+    <div className="stats-panel group relative min-w-0 overflow-hidden rounded-2xl border p-4 transition-all duration-300 hover:border-white/20 sm:p-5">
       <div
         className="absolute -right-8 -top-8 h-28 w-28 rounded-full opacity-[0.07] blur-2xl"
         style={{ backgroundColor: accent }}
@@ -278,15 +611,15 @@ function StatCard({
 
       <div className="relative flex items-start justify-between gap-2 sm:gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-medium text-gray-400 sm:text-xs">
+          <p className="stats-muted text-[11px] font-medium sm:text-xs">
             {title}
           </p>
 
-          <h2 className="mt-3 wrap-break-words text-2xl font-bold tracking-tight text-white sm:text-3xl">
+          <h2 className="stats-text mt-3 wrap-break-words text-2xl font-bold tracking-tight sm:text-3xl">
             {value}
           </h2>
 
-          <p className="mt-2 text-[10px] leading-4 text-gray-500 sm:text-[11px]">
+          <p className="stats-subtle mt-2 text-[10px] leading-4 sm:text-[11px]">
             {subtitle}
           </p>
         </div>
@@ -320,11 +653,11 @@ function SectionHeader({
       </div>
 
       <div className="min-w-0">
-        <h2 className="text-sm font-bold text-white sm:text-base">
+        <h2 className="stats-text text-sm font-bold sm:text-base">
           {title}
         </h2>
 
-        <p className="mt-0.5 text-[10px] leading-4 text-gray-500 sm:text-[11px]">
+        <p className="stats-muted mt-0.5 text-[10px] leading-4 sm:text-[11px]">
           {subtitle}
         </p>
       </div>
@@ -334,13 +667,15 @@ function SectionHeader({
 
 function Panel({ children, className = '' }) {
   return (
-    <div
-      className={`min-w-0 rounded-2xl border border-white/[0.07] bg-[#0d0f17] p-4 sm:p-5 ${className}`}
-    >
+    <div className={`stats-panel min-w-0 rounded-2xl border p-4 sm:p-5 ${className}`}>
       {children}
     </div>
   )
 }
+
+// --------------------------------------------------
+// Main statistics page
+// --------------------------------------------------
 
 function Statistics() {
   const { user } = useAuth()
@@ -348,12 +683,13 @@ function Statistics() {
   const [animeList, setAnimeList] = useState([])
   const [genreCounts, setGenreCounts] = useState([])
   const [loading, setLoading] = useState(true)
-  const [genreLoading, setGenreLoading] = useState(false)
   const [error, setError] = useState('')
   const [genreError, setGenreError] = useState('')
 
   // --------------------------------------------------
-  // Load collection and completed anime genres
+  // Load collection and genre information together.
+  // The full-page skeleton stays visible until both
+  // operations have finished.
   // --------------------------------------------------
 
   useEffect(() => {
@@ -362,10 +698,8 @@ function Statistics() {
     async function fetchGenres(animeIds) {
       const genreMap = {}
 
-      // AniList supports up to 50 IDs per request.
       for (let i = 0; i < animeIds.length; i += 50) {
         const ids = animeIds.slice(i, i + 50)
-
         const media = await fetchAniListGenres(ids)
 
         media.forEach((anime) => {
@@ -382,18 +716,15 @@ function Statistics() {
 
     async function fetchStatistics() {
       if (!user?.id) {
-        setAnimeList([])
-        setGenreCounts([])
-        setLoading(false)
-        setGenreLoading(false)
+        if (isMounted) {
+          setAnimeList([])
+          setGenreCounts([])
+          setGenreError('')
+          setError('')
+          setLoading(false)
+        }
         return
       }
-
-      setLoading(true)
-      setGenreLoading(false)
-      setError('')
-      setGenreError('')
-      setGenreCounts([])
 
       try {
         const { data, error: fetchError } = await supabase
@@ -402,18 +733,10 @@ function Statistics() {
           .eq('user_id', user.id)
           .eq('is_watchlist', false)
 
-        if (!isMounted) return
-
-        if (fetchError) {
-          throw fetchError
-        }
+        if (fetchError) throw fetchError
 
         const collection = data || []
 
-        setAnimeList(collection)
-        setLoading(false)
-
-        // Fetch genres only for completed anime.
         const completedAnime = collection.filter(
           (anime) => anime.status === 'Completed'
         )
@@ -428,36 +751,29 @@ function Statistics() {
           ),
         ]
 
-        if (!animeIds.length) {
-          setGenreCounts([])
-          setGenreLoading(false)
-          return
-        }
+        let genres = []
+        let genreFetchError = ''
 
-        setGenreLoading(true)
+        if (animeIds.length) {
+          try {
+            genres = await fetchGenres(animeIds)
+          } catch (fetchError) {
+            console.error(
+              'Statistics genre loading error:',
+              fetchError
+            )
 
-        try {
-          const genres = await fetchGenres(animeIds)
-
-          if (isMounted) {
-            setGenreCounts(genres)
-            setGenreError('')
-          }
-        } catch (genreFetchError) {
-          console.error(
-            'Statistics genre loading error:',
-            genreFetchError
-          )
-
-          if (isMounted) {
-            setGenreError(genreFetchError.message)
-            setGenreCounts([])
-          }
-        } finally {
-          if (isMounted) {
-            setGenreLoading(false)
+            genreFetchError = fetchError.message ||
+              'Unable to load genre information.'
           }
         }
+
+        if (!isMounted) return
+
+        setAnimeList(collection)
+        setGenreCounts(genres)
+        setGenreError(genreFetchError)
+        setError('')
       } catch (fetchError) {
         console.error(
           'Statistics collection loading error:',
@@ -465,8 +781,15 @@ function Statistics() {
         )
 
         if (isMounted) {
-          setError(fetchError.message)
+          setError(
+            fetchError.message || 'Unable to load your statistics.'
+          )
           setAnimeList([])
+          setGenreCounts([])
+          setGenreError('')
+        }
+      } finally {
+        if (isMounted) {
           setLoading(false)
         }
       }
@@ -507,7 +830,6 @@ function Statistics() {
     (anime) => anime.status === 'Dropped'
   ).length
 
-  // Completed anime statistics.
   const completedEpisodes = completedAnime.reduce(
     (total, anime) => {
       const watched = Math.max(
@@ -606,36 +928,35 @@ function Statistics() {
     .slice(0, 5)
 
   // --------------------------------------------------
-  // Loading and error screens
+  // Full-page loading skeleton
   // --------------------------------------------------
 
   if (loading) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <div className="text-center">
-          <Loader2
-            size={34}
-            className="mx-auto animate-spin text-red-500"
-          />
-
-          <p className="mt-4 text-sm text-gray-400">
-            Preparing your completed anime analytics...
-          </p>
-        </div>
-      </div>
-    )
+    return <StatisticsSkeleton />
   }
+
+  // --------------------------------------------------
+  // Error screen
+  // --------------------------------------------------
 
   if (error) {
     return (
-      <div className="rounded-2xl border border-red-500/20 bg-red-500/10 p-6">
-        <p className="font-semibold text-red-300">
-          Unable to load statistics
-        </p>
+      <div className="statistics-page min-w-0">
+        <StatisticsStyles />
 
-        <p className="mt-2 text-sm text-red-200/70">
-          {error}
-        </p>
+        <div className="rounded-2xl border border-red-500/20 bg-red-500/10 p-6">
+          <div className="flex items-center gap-2">
+            <Activity size={19} className="text-red-400" />
+
+            <p className="font-semibold text-red-300">
+              Unable to load statistics
+            </p>
+          </div>
+
+          <p className="mt-2 text-sm text-red-200/70">
+            {error}
+          </p>
+        </div>
       </div>
     )
   }
@@ -645,7 +966,8 @@ function Statistics() {
   // --------------------------------------------------
 
   return (
-    <div className="min-w-0 space-y-5 pb-28 sm:space-y-6 sm:pb-10">
+    <div className="statistics-page min-w-0 space-y-5 pb-28 sm:space-y-6 sm:pb-10">
+      <StatisticsStyles />
 
       {/* Page heading */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -658,11 +980,11 @@ function Statistics() {
             </span>
           </div>
 
-          <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+          <h1 className="stats-text text-2xl font-bold tracking-tight sm:text-3xl">
             Completed Anime Statistics
           </h1>
 
-          <p className="mt-2 max-w-xl text-xs leading-5 text-gray-400 sm:text-sm">
+          <p className="stats-muted mt-2 max-w-xl text-xs leading-5 sm:text-sm">
             Explore your completed anime, episodes watched, favourite genres,
             ratings, and total viewing time.
           </p>
@@ -671,7 +993,7 @@ function Statistics() {
         <div className="flex w-fit items-center gap-2 rounded-xl border border-emerald-500/15 bg-emerald-500/5 px-3 py-2">
           <Activity size={15} className="text-emerald-400" />
 
-          <span className="text-xs font-medium text-gray-300">
+          <span className="stats-muted text-xs font-medium">
             Completed anime overview
           </span>
         </div>
@@ -682,7 +1004,7 @@ function Statistics() {
         <div className="mb-3 flex items-center gap-2">
           <CheckCircle size={17} className="text-emerald-400" />
 
-          <h2 className="text-sm font-bold text-white">
+          <h2 className="stats-text text-sm font-bold">
             Your Completed Anime
           </h2>
         </div>
@@ -738,7 +1060,7 @@ function Statistics() {
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
           <div className="flex flex-1 flex-col justify-center">
             <div className="mb-2 flex items-center justify-between gap-3">
-              <span className="text-xs text-gray-400">
+              <span className="stats-muted text-xs">
                 Collection completion rate
               </span>
 
@@ -747,16 +1069,15 @@ function Statistics() {
               </span>
             </div>
 
-            <div className="h-3 overflow-hidden rounded-full bg-white/6">
+            <div className="stats-track h-3 overflow-hidden rounded-full">
               <div
                 className="h-full rounded-full bg-linear-to-r from-emerald-500 to-cyan-400 transition-all duration-700"
                 style={{ width: `${completionRate}%` }}
               />
             </div>
 
-            <p className="mt-3 text-xs text-gray-500">
-              {completed} completed out of {totalAnime} anime in your
-              Collection.
+            <p className="stats-subtle mt-3 text-xs">
+              {completed} completed out of {totalAnime} anime in your Collection.
             </p>
           </div>
 
@@ -764,11 +1085,11 @@ function Statistics() {
             <div className="rounded-xl border border-emerald-500/10 bg-emerald-500/5 p-3">
               <CheckCircle size={17} className="text-emerald-400" />
 
-              <p className="mt-2 text-xl font-bold text-white">
+              <p className="stats-text mt-2 text-xl font-bold">
                 {completed}
               </p>
 
-              <p className="text-[10px] text-gray-500">
+              <p className="stats-subtle text-[10px]">
                 Completed
               </p>
             </div>
@@ -776,11 +1097,11 @@ function Statistics() {
             <div className="rounded-xl border border-blue-500/10 bg-blue-500/5 p-3">
               <Play size={17} className="text-blue-400" />
 
-              <p className="mt-2 text-xl font-bold text-white">
+              <p className="stats-text mt-2 text-xl font-bold">
                 {watching}
               </p>
 
-              <p className="text-[10px] text-gray-500">
+              <p className="stats-subtle text-[10px]">
                 Watching
               </p>
             </div>
@@ -799,26 +1120,25 @@ function Statistics() {
           />
 
           <div className="rounded-xl border border-cyan-500/10 bg-linear-to-br from-cyan-500/9 to-blue-500/3 p-5">
-            <p className="text-xs text-gray-400">
+            <p className="stats-muted text-xs">
               Your total completed-anime watch time
             </p>
 
-            <p className="mt-2 wrap-break-words text-3xl font-bold tracking-tight text-white sm:text-4xl">
+            <p className="stats-text mt-2 wrap-break-words text-3xl font-bold tracking-tight sm:text-4xl">
               {watchTimeLabel}
             </p>
 
-            <p className="mt-2 text-xs text-gray-500">
+            <p className="stats-subtle mt-2 text-xs">
               Approximately {formatNumber(estimatedMinutes)} minutes
             </p>
 
             <div className="mt-5 flex items-center gap-2 text-[11px] text-cyan-400">
               <Activity size={14} />
-
               <span>Based on episodes completed</span>
             </div>
           </div>
 
-          <p className="mt-3 text-[10px] leading-relaxed text-gray-500">
+          <p className="stats-subtle mt-3 text-[10px] leading-relaxed">
             Actual watch time may differ depending on episode length, recaps,
             openings, and endings.
           </p>
@@ -835,11 +1155,11 @@ function Statistics() {
           <div className="flex min-h-40 flex-col justify-center">
             <div className="mb-3 flex items-end justify-between gap-3">
               <div>
-                <p className="text-3xl font-bold text-white">
+                <p className="stats-text text-3xl font-bold">
                   {formatNumber(completedEpisodes)}
                 </p>
 
-                <p className="mt-1 text-xs text-gray-500">
+                <p className="stats-subtle mt-1 text-xs">
                   Episodes recorded as watched
                 </p>
               </div>
@@ -849,14 +1169,14 @@ function Statistics() {
               </div>
             </div>
 
-            <div className="h-2 overflow-hidden rounded-full bg-white/5">
+            <div className="stats-track h-2 overflow-hidden rounded-full">
               <div
                 className="h-full rounded-full bg-linear-to-r from-blue-500 to-cyan-400 transition-all duration-700"
                 style={{ width: `${completedEpisodeProgress}%` }}
               />
             </div>
 
-            <p className="mt-3 text-[10px] text-gray-500">
+            <p className="stats-subtle mt-3 text-[10px]">
               {completed} anime currently marked as Completed.
             </p>
           </div>
@@ -872,24 +1192,13 @@ function Statistics() {
           color="#a855f7"
         />
 
-        {genreLoading ? (
-          <div className="flex h-56 flex-col items-center justify-center">
-            <Loader2
-              className="animate-spin text-purple-400"
-              size={27}
-            />
-
-            <p className="mt-3 text-xs text-gray-500">
-              Analyzing your completed anime genres...
-            </p>
-          </div>
-        ) : genreError ? (
-          <div className="rounded-xl border border-amber-500/10 bg-amber-500/4 p-4">
-            <p className="text-xs text-amber-300">
+        {genreError ? (
+          <div className="rounded-xl border border-amber-500/10 bg-amber-500/5 p-4">
+            <p className="text-xs text-amber-500">
               Genre information is temporarily unavailable.
             </p>
 
-            <p className="mt-1 text-[11px] text-gray-500">
+            <p className="stats-subtle mt-1 text-[11px]">
               Your other statistics are still available. AniList may be
               temporarily rate-limiting requests.
             </p>
@@ -908,21 +1217,21 @@ function Statistics() {
                 <div key={genre.name}>
                   <div className="mb-2 flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
-                      <span className="w-5 shrink-0 text-xs font-bold text-gray-600">
+                      <span className="stats-subtle w-5 shrink-0 text-xs font-bold">
                         {String(index + 1).padStart(2, '0')}
                       </span>
 
-                      <span className="truncate text-xs font-medium text-gray-200">
+                      <span className="stats-text truncate text-xs font-medium">
                         {genre.name}
                       </span>
                     </div>
 
-                    <span className="shrink-0 text-xs font-semibold text-gray-400">
+                    <span className="stats-muted shrink-0 text-xs font-semibold">
                       {genre.count} anime
                     </span>
                   </div>
 
-                  <div className="ml-8 h-2 overflow-hidden rounded-full bg-white/5">
+                  <div className="stats-track ml-8 h-2 overflow-hidden rounded-full">
                     <div
                       className="h-full rounded-full transition-all duration-700"
                       style={{
@@ -937,13 +1246,13 @@ function Statistics() {
           </div>
         ) : (
           <div className="flex min-h-48 flex-col items-center justify-center text-center">
-            <Tags size={30} className="text-gray-600" />
+            <Tags size={30} className="stats-subtle" />
 
-            <p className="mt-3 text-sm font-medium text-gray-400">
+            <p className="stats-muted mt-3 text-sm font-medium">
               No completed anime genre data yet
             </p>
 
-            <p className="mt-1 max-w-xs text-xs leading-5 text-gray-600">
+            <p className="stats-subtle mt-1 max-w-xs text-xs leading-5">
               Mark anime as Completed to see your genre preferences here.
             </p>
           </div>
@@ -968,7 +1277,7 @@ function Statistics() {
                 margin={{ top: 5, right: 12, left: 0, bottom: 5 }}
               >
                 <CartesianGrid
-                  stroke="rgba(255,255,255,0.05)"
+                  stroke="rgba(128,128,128,0.15)"
                   horizontal={false}
                 />
 
@@ -1027,7 +1336,7 @@ function Statistics() {
             {topRatedAnime.map((anime, index) => (
               <div
                 key={anime.id}
-                className="flex min-w-0 items-center gap-3 rounded-xl border border-white/5 bg-white/2.5 p-3 transition hover:border-amber-500/20"
+                className="stats-raised flex min-w-0 items-center gap-3 rounded-xl border p-3 transition hover:border-amber-500/20"
               >
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-xs font-bold text-amber-400">
                   {index === 0 ? (
@@ -1046,16 +1355,16 @@ function Statistics() {
                   />
                 ) : (
                   <div className="flex h-14 w-10 shrink-0 items-center justify-center rounded-md bg-white/5">
-                    <Film size={17} className="text-gray-500" />
+                    <Film size={17} className="stats-subtle" />
                   </div>
                 )}
 
                 <div className="min-w-0 flex-1">
-                  <p className="line-clamp-2 text-xs font-semibold text-white sm:text-sm">
+                  <p className="stats-text line-clamp-2 text-xs font-semibold sm:text-sm">
                     {anime.title}
                   </p>
 
-                  <p className="mt-1 text-[10px] text-gray-500">
+                  <p className="stats-subtle mt-1 text-[10px]">
                     Completed anime
                   </p>
                 </div>
@@ -1075,13 +1384,13 @@ function Statistics() {
           </div>
         ) : (
           <div className="flex min-h-40 flex-col items-center justify-center text-center">
-            <Star size={30} className="text-gray-600" />
+            <Star size={30} className="stats-subtle" />
 
-            <p className="mt-3 text-sm font-medium text-gray-400">
+            <p className="stats-muted mt-3 text-sm font-medium">
               No ratings available
             </p>
 
-            <p className="mt-1 text-xs text-gray-600">
+            <p className="stats-subtle mt-1 text-xs">
               Rate your completed anime to see your favourites here.
             </p>
           </div>
@@ -1126,11 +1435,11 @@ function Statistics() {
               </ResponsiveContainer>
 
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-3xl font-bold text-white">
+                <span className="stats-text text-3xl font-bold">
                   {totalAnime}
                 </span>
 
-                <span className="mt-1 text-[10px] text-gray-500">
+                <span className="stats-subtle mt-1 text-[10px]">
                   Total anime
                 </span>
               </div>
@@ -1140,7 +1449,7 @@ function Statistics() {
               {pieData.map((item) => (
                 <div
                   key={item.name}
-                  className="flex min-w-0 items-center justify-between gap-2 rounded-lg bg-white/2.5 px-3 py-3"
+                  className="stats-raised flex min-w-0 items-center justify-between gap-2 rounded-lg border px-3 py-3"
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <span
@@ -1148,12 +1457,12 @@ function Statistics() {
                       style={{ backgroundColor: item.color }}
                     />
 
-                    <span className="truncate text-[11px] text-gray-400">
+                    <span className="stats-muted truncate text-[11px]">
                       {item.name}
                     </span>
                   </div>
 
-                  <span className="text-xs font-bold text-white">
+                  <span className="stats-text text-xs font-bold">
                     {item.value}
                   </span>
                 </div>
@@ -1162,9 +1471,9 @@ function Statistics() {
           </div>
         ) : (
           <div className="flex min-h-40 flex-col items-center justify-center text-center">
-            <BarChart3 size={30} className="text-gray-600" />
+            <BarChart3 size={30} className="stats-subtle" />
 
-            <p className="mt-3 text-sm text-gray-400">
+            <p className="stats-muted mt-3 text-sm">
               No Collection data yet
             </p>
           </div>
@@ -1181,8 +1490,8 @@ function Statistics() {
             color="#f59e0b"
           />
 
-          <span className="shrink-0 rounded-lg border border-white/[0.07] bg-white/3 px-2.5 py-1.5 text-[10px] font-bold text-gray-300 sm:text-xs">
-            {totalAnime} Total
+          <span className="stats-raised shrink-0 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold sm:text-xs">
+            <span className="stats-text">{totalAnime} Total</span>
           </span>
         </div>
 
@@ -1198,23 +1507,21 @@ function Statistics() {
             return (
               <div
                 key={status.name}
-                className="min-w-0 rounded-xl border border-white/5 bg-white/2.5 p-3 transition hover:border-white/10 sm:p-4"
+                className="stats-raised min-w-0 rounded-xl border p-3 transition hover:border-white/15 sm:p-4"
               >
-                <div
-                  className={`mb-3 inline-flex rounded-lg p-2 ${status.bg}`}
-                >
+                <div className={`mb-3 inline-flex rounded-lg p-2 ${status.bg}`}>
                   <Icon size={17} className={status.text} />
                 </div>
 
-                <p className="truncate text-xs text-gray-400">
+                <p className="stats-muted truncate text-xs">
                   {status.name}
                 </p>
 
-                <p className="mt-1 text-2xl font-bold text-white">
+                <p className="stats-text mt-1 text-2xl font-bold">
                   {count}
                 </p>
 
-                <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/6">
+                <div className="stats-track mt-3 h-1.5 overflow-hidden rounded-full">
                   <div
                     className="h-full rounded-full transition-all duration-700"
                     style={{
@@ -1224,7 +1531,7 @@ function Statistics() {
                   />
                 </div>
 
-                <p className="mt-2 text-[10px] text-gray-500">
+                <p className="stats-subtle mt-2 text-[10px]">
                   {percentage}% of collection
                 </p>
               </div>

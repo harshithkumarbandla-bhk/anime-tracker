@@ -1,7 +1,6 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-
 import {
   Library,
   Plus,
@@ -21,6 +20,8 @@ import {
   ChevronRight,
   Clapperboard,
   FolderOpen,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react'
 
 import { supabase } from '../supabase'
@@ -63,6 +64,431 @@ const ANIME_STATUSES = [
 
 const FILTERS = ['All', ...ANIME_STATUSES]
 
+function getAnimeTitle(anime) {
+  return (
+    anime.title?.english ||
+    anime.title?.romaji ||
+    anime.title?.native ||
+    anime.title ||
+    'Unknown Anime'
+  )
+}
+
+function getAnimeImage(anime) {
+  return (
+    anime.image_url ||
+    anime.coverImage?.large ||
+    anime.coverImage?.medium ||
+    null
+  )
+}
+
+function getProgress(anime) {
+  const total = Number(anime.total_episodes) || 0
+  const watched = Number(anime.episodes_watched) || 0
+
+  if (total <= 0) return 0
+
+  return Math.min(100, (watched / total) * 100)
+}
+
+function getMainFranchiseAnime(animeList) {
+  return (
+    animeList.find((anime) => {
+      const relationValues = [
+        anime.relation_type,
+        anime.relation,
+      ]
+
+      return relationValues.some((value) =>
+        String(value || '').toLowerCase().includes('main'),
+      )
+    }) || animeList[0]
+  )
+}
+
+/* -------------------------------------------------------
+   COLLECTION THEME STYLES
+------------------------------------------------------- */
+
+const COLLECTION_THEME_STYLES = `
+  .collection-page {
+    --collection-surface: #111114;
+    --collection-card: #191919;
+    --collection-card-end: #101010;
+    --collection-panel: #141414;
+    --collection-inner-card: #181818;
+    --collection-poster-bg: #222222;
+    --collection-control: #202020;
+    --collection-input: rgba(255,255,255,.045);
+    --collection-heading: #ffffff;
+    --collection-text: #d1d5db;
+    --collection-muted: #9ca3af;
+    --collection-subtle: #6b7280;
+    --collection-border: rgba(255,255,255,.09);
+    --collection-soft-border: rgba(255,255,255,.06);
+    --collection-hover: rgba(255,255,255,.045);
+    --collection-progress-track: rgba(255,255,255,.10);
+    --collection-poster-placeholder: #777777;
+    color: var(--collection-heading);
+  }
+
+  html[data-theme="light"] .collection-page {
+    --collection-surface: #ffffff;
+    --collection-card: #ffffff;
+    --collection-card-end: #f8fafc;
+    --collection-panel: #f1f3f6;
+    --collection-inner-card: #ffffff;
+    --collection-poster-bg: #e8ebf0;
+    --collection-control: #f1f3f6;
+    --collection-input: #ffffff;
+    --collection-heading: #171923;
+    --collection-text: #374151;
+    --collection-muted: #596273;
+    --collection-subtle: #737d8d;
+    --collection-border: rgba(15,23,42,.13);
+    --collection-soft-border: rgba(15,23,42,.09);
+    --collection-hover: rgba(15,23,42,.045);
+    --collection-progress-track: rgba(15,23,42,.11);
+    --collection-poster-placeholder: #8993a3;
+  }
+
+  html[data-theme="red"] .collection-page {
+    --collection-surface: #210d10;
+    --collection-card: #321116;
+    --collection-card-end: #200b0e;
+    --collection-panel: #260d11;
+    --collection-inner-card: #351319;
+    --collection-poster-bg: #3b171e;
+    --collection-control: #351319;
+    --collection-input: rgba(255,255,255,.055);
+    --collection-heading: #fff1f2;
+    --collection-text: #f3dadd;
+    --collection-muted: #d4aeb3;
+    --collection-subtle: #bd9299;
+    --collection-border: rgba(255,190,198,.15);
+    --collection-soft-border: rgba(255,190,198,.10);
+    --collection-hover: rgba(255,220,225,.055);
+    --collection-progress-track: rgba(255,220,225,.12);
+    --collection-poster-placeholder: #d3a5ac;
+  }
+
+  /* Franchise outer card */
+  .collection-page .collection-franchise-card {
+    background: linear-gradient(
+      135deg,
+      var(--collection-card),
+      var(--collection-card-end)
+    ) !important;
+    border-color: var(--collection-border) !important;
+  }
+
+  /* Franchise clickable header */
+  .collection-page .collection-franchise-toggle {
+    color: var(--collection-heading) !important;
+  }
+
+  .collection-page .collection-franchise-toggle:hover {
+    background: var(--collection-hover) !important;
+  }
+
+  /* Main franchise poster container */
+  .collection-page .collection-franchise-poster {
+    background: var(--collection-poster-bg) !important;
+    border-color: var(--collection-border) !important;
+  }
+
+  .collection-page .collection-franchise-poster img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .collection-page .collection-franchise-poster-fallback {
+    color: var(--collection-poster-placeholder) !important;
+  }
+
+  /* Franchise title and metadata */
+  .collection-page .collection-franchise-title {
+    color: var(--collection-heading) !important;
+  }
+
+  .collection-page .collection-franchise-muted {
+    color: var(--collection-muted) !important;
+  }
+
+  .collection-page .collection-franchise-subtle {
+    color: var(--collection-subtle) !important;
+  }
+
+  .collection-page .collection-franchise-expand-control {
+    color: var(--collection-muted) !important;
+  }
+
+  /* Expanded franchise panel */
+  .collection-page .collection-franchise-expanded {
+    background: var(--collection-panel) !important;
+    border-color: var(--collection-border) !important;
+  }
+
+  .collection-page .collection-franchise-panel-heading {
+    color: var(--collection-muted) !important;
+  }
+
+  /* Anime cards inside expanded franchise */
+  .collection-page .collection-franchise-anime-card {
+    background: var(--collection-inner-card) !important;
+    border-color: var(--collection-border) !important;
+  }
+
+  .collection-page .collection-franchise-anime-poster {
+    background: var(--collection-poster-bg) !important;
+  }
+
+  .collection-page .collection-franchise-anime-poster img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .collection-page .collection-franchise-anime-fallback {
+    color: var(--collection-poster-placeholder) !important;
+  }
+
+  .collection-page .collection-franchise-anime-title {
+    color: #ffffff !important;
+  }
+
+  html[data-theme="light"] .collection-page .collection-franchise-anime-title {
+    color: #ffffff !important;
+  }
+
+  .collection-page .collection-franchise-anime-info {
+    color: var(--collection-muted) !important;
+  }
+
+  .collection-page .collection-franchise-anime-subtle {
+    color: var(--collection-subtle) !important;
+  }
+
+  .collection-page .collection-franchise-progress-track {
+    background: var(--collection-progress-track) !important;
+  }
+
+  /* General controls */
+  .collection-page .collection-themed-control {
+    background: var(--collection-control) !important;
+    color: var(--collection-text) !important;
+    border-color: var(--collection-border) !important;
+  }
+
+  .collection-page .collection-themed-input {
+    background: var(--collection-input) !important;
+    color: var(--collection-heading) !important;
+    border-color: var(--collection-border) !important;
+  }
+
+  .collection-page .collection-themed-input::placeholder {
+    color: var(--collection-subtle) !important;
+  }
+
+  .collection-page .collection-themed-surface {
+    background: var(--collection-surface) !important;
+    border-color: var(--collection-border) !important;
+  }
+
+  .collection-page .collection-themed-text {
+    color: var(--collection-heading) !important;
+  }
+
+  .collection-page .collection-themed-muted {
+    color: var(--collection-muted) !important;
+  }
+
+  /* Light and red theme dropdown options */
+  .collection-page select option {
+    background: var(--collection-control);
+    color: var(--collection-text);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .collection-page .collection-franchise-card,
+    .collection-page .collection-franchise-toggle,
+    .collection-page .collection-franchise-anime-card {
+      transition: none !important;
+    }
+  }
+`
+
+/* -------------------------------------------------------
+   FULL PAGE LOADING SKELETON
+------------------------------------------------------- */
+
+function CollectionSkeleton() {
+  return (
+    <div
+      className="collection-skeleton space-y-6 pb-4"
+      aria-label="Loading your collection"
+      aria-busy="true"
+    >
+      <style>{`
+        .collection-skeleton {
+          --sk-base: rgba(255,255,255,.065);
+          --sk-highlight: rgba(255,255,255,.14);
+          --sk-border: rgba(255,255,255,.08);
+          --sk-surface: rgba(255,255,255,.035);
+        }
+
+        html[data-theme="light"] .collection-skeleton {
+          --sk-base: rgba(15,23,42,.075);
+          --sk-highlight: rgba(15,23,42,.15);
+          --sk-border: rgba(15,23,42,.10);
+          --sk-surface: rgba(15,23,42,.025);
+        }
+
+        html[data-theme="red"] .collection-skeleton {
+          --sk-base: rgba(255,255,255,.075);
+          --sk-highlight: rgba(255,255,255,.17);
+          --sk-border: rgba(255,255,255,.11);
+          --sk-surface: rgba(255,255,255,.045);
+        }
+
+        .collection-skeleton .sk-block {
+          position: relative;
+          overflow: hidden;
+          background: var(--sk-base);
+          border-radius: 7px;
+        }
+
+        .collection-skeleton .sk-block::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          transform: translateX(-100%);
+          background: linear-gradient(
+            90deg,
+            transparent,
+            var(--sk-highlight),
+            transparent
+          );
+          animation: collectionShimmer 1.45s infinite;
+        }
+
+        .collection-skeleton .sk-surface {
+          overflow: hidden;
+          border: 1px solid var(--sk-border);
+          background: var(--sk-surface);
+          border-radius: 13px;
+        }
+
+        @keyframes collectionShimmer {
+          100% {
+            transform: translateX(100%);
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .collection-skeleton .sk-block::after {
+            animation: none;
+          }
+        }
+      `}</style>
+
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1 space-y-3">
+          <div className="flex items-center gap-2">
+            <div className="sk-block h-4 w-4 rounded-full" />
+            <div className="sk-block h-3 w-36" />
+          </div>
+          <div className="sk-block h-8 w-52 max-w-full sm:h-9 sm:w-64" />
+          <div className="sk-block h-3 w-64 max-w-full" />
+        </div>
+        <div className="sk-block h-10 w-full rounded-lg sm:w-32" />
+      </header>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[1, 2, 3, 4].map((item) => (
+          <div key={item} className="sk-surface p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="sk-block h-3 w-20 max-w-[75%]" />
+              <div className="sk-block h-4 w-4 rounded-full" />
+            </div>
+            <div className="sk-block mt-3 h-7 w-12" />
+          </div>
+        ))}
+      </div>
+
+      <div className="sk-surface flex h-11 items-center gap-3 px-3">
+        <div className="sk-block h-4 w-4 rounded-full" />
+        <div className="sk-block h-3 w-44 max-w-[70%]" />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="sk-surface flex gap-1 p-1">
+          <div className="sk-block h-9 w-24 rounded-md" />
+          <div className="sk-block h-9 w-28 rounded-md" />
+        </div>
+        <div className="sk-block h-3 w-16" />
+      </div>
+
+      <div className="flex gap-2 overflow-hidden pb-2">
+        <div className="sk-block h-4 w-4 shrink-0 rounded-full" />
+        {[65, 76, 78, 72, 64, 62].map((width, index) => (
+          <div
+            key={index}
+            className="sk-block h-8 shrink-0 rounded-lg"
+            style={{ width }}
+          />
+        ))}
+      </div>
+
+      <div
+        className="flex items-center justify-between gap-3 border-b pb-3"
+        style={{ borderColor: 'var(--sk-border)' }}
+      >
+        <div className="flex items-center gap-3">
+          <div className="sk-block h-4 w-24" />
+          <div className="sk-block h-3 w-16" />
+        </div>
+        <div className="sk-block h-3 w-20" />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+        {Array.from({ length: 12 }).map((_, index) => (
+          <div key={index} className="sk-surface">
+            <div className="sk-block aspect-3/4 rounded-none" />
+            <div className="space-y-3 p-3">
+              <div className="sk-block h-3 w-4/5" />
+              <div className="sk-block h-3 w-2/5" />
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="sk-block h-2 w-20" />
+                  <div className="sk-block h-2 w-10" />
+                </div>
+                <div className="sk-block h-1.5 w-full rounded-full" />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="sk-block h-3 w-20" />
+                <div className="sk-block h-8 w-14 rounded-md" />
+              </div>
+              <div className="sk-block h-8 w-full rounded-md" />
+              <div
+                className="flex items-center justify-between border-t pt-2"
+                style={{ borderColor: 'var(--sk-border)' }}
+              >
+                <div className="sk-block h-3 w-16" />
+                <div className="sk-block h-7 w-16 rounded-md" />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function MyCollection() {
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -73,8 +499,10 @@ function MyCollection() {
   const [viewMode, setViewMode] = useState('anime')
 
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [error, setError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
 
   const [deletingId, setDeletingId] = useState(null)
   const [deletingFranchiseId, setDeletingFranchiseId] = useState(null)
@@ -88,59 +516,64 @@ function MyCollection() {
   const [episodeDrafts, setEpisodeDrafts] = useState({})
   const [expandedFranchises, setExpandedFranchises] = useState({})
 
-  // Franchise modal and AniList search.
   const [franchiseModal, setFranchiseModal] = useState(null)
   const [newFranchiseName, setNewFranchiseName] = useState('')
   const [animeSearch, setAnimeSearch] = useState('')
   const [animeSearchResults, setAnimeSearchResults] = useState([])
   const [searchingAnime, setSearchingAnime] = useState(false)
-  const [addingAnimeId, setAddingAnimeId] = useState(null)
+  const [addingAnime, setAddingAnime] = useState(false)
 
-  // Multiple anime selection.
   const [selectedAnime, setSelectedAnime] = useState([])
 
-  // Load Collection anime only.
   useEffect(() => {
-    let isActive = true
+    let active = true
 
     async function loadAnime() {
+      setLoading(true)
+      setLoadError('')
+
       if (!user?.id) {
-        if (isActive) {
+        if (active) {
           setAnimeList([])
           setLoading(false)
         }
         return
       }
 
-      setLoading(true)
+      try {
+        const { data, error: fetchError } = await supabase
+          .from('anime')
+          .select('*')
+          .eq('user_id', user.id)
+          .eq('is_watchlist', false)
+          .order('created_at', { ascending: false })
 
-      const { data, error: fetchError } = await supabase
-        .from('anime')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('is_watchlist', false)
-        .order('created_at', { ascending: false })
+        if (fetchError) throw fetchError
 
-      if (!isActive) return
+        if (active) {
+          setAnimeList(data || [])
+          setEpisodeDrafts({})
+        }
+      } catch (fetchError) {
+        console.error('Collection loading error:', fetchError)
 
-      if (fetchError) {
-        setError(fetchError.message)
-      } else {
-        setAnimeList(data || [])
-        setError('')
+        if (active) {
+          setLoadError(
+            fetchError.message || 'Unable to load your collection.',
+          )
+        }
+      } finally {
+        if (active) setLoading(false)
       }
-
-      setLoading(false)
     }
 
     loadAnime()
 
     return () => {
-      isActive = false
+      active = false
     }
-  }, [user?.id])
+  }, [user?.id, reloadKey])
 
-  // Automatically search AniList as the user types.
   useEffect(() => {
     if (!franchiseModal) return
 
@@ -148,11 +581,10 @@ function MyCollection() {
 
     if (term.length < 2) return
 
-    let isActive = true
+    let active = true
 
     const timeoutId = setTimeout(async () => {
-      setSearchingAnime(true)
-      setError('')
+      if (active) setSearchingAnime(true)
 
       try {
         const response = await fetch(ANILIST_API, {
@@ -176,27 +608,27 @@ function MyCollection() {
           )
         }
 
-        if (!isActive) return
-
-        setAnimeSearchResults(result.data?.Page?.media || [])
+        if (active) {
+          setAnimeSearchResults(result.data?.Page?.media || [])
+        }
       } catch (searchError) {
-        if (!isActive) return
+        if (!active) return
 
         console.error('AniList search error:', searchError)
 
         setAnimeSearchResults([])
         setError(
           searchError.message?.includes('Failed to fetch')
-            ? 'Could not connect to AniList. Please check your connection and try again.'
-            : searchError.message || 'Something went wrong while searching.',
+            ? 'Could not connect to AniList. Check your internet connection.'
+            : searchError.message || 'Unable to search for anime.',
         )
       } finally {
-        if (isActive) setSearchingAnime(false)
+        if (active) setSearchingAnime(false)
       }
     }, 400)
 
     return () => {
-      isActive = false
+      active = false
       clearTimeout(timeoutId)
     }
   }, [animeSearch, franchiseModal])
@@ -222,20 +654,97 @@ function MyCollection() {
     )
   }, [animeList])
 
-  // Select or deselect an AniList result.
+  const stats = useMemo(
+    () => ({
+      total: animeList.length,
+      watching: animeList.filter((anime) => anime.status === 'Watching').length,
+      completed: animeList.filter((anime) => anime.status === 'Completed').length,
+      planning: animeList.filter((anime) => anime.status === 'Planning').length,
+    }),
+    [animeList],
+  )
+
+  const filteredAnime = useMemo(() => {
+    const term = search.trim().toLowerCase()
+
+    return animeList.filter((anime) => {
+      const matchesSearch = (anime.title || '')
+        .toLowerCase()
+        .includes(term)
+
+      const matchesFilter =
+        filter === 'All' || anime.status === filter
+
+      return matchesSearch && matchesFilter
+    })
+  }, [animeList, search, filter])
+
+  const franchises = useMemo(() => {
+    const groups = new Map()
+
+    animeList.forEach((anime) => {
+      const key = anime.franchise_id
+        ? String(anime.franchise_id)
+        : `individual-${anime.id}`
+
+      if (!groups.has(key)) {
+        groups.set(key, {
+          id: key,
+          franchiseId: anime.franchise_id || null,
+          name: anime.franchise_name || anime.title || 'Unknown Franchise',
+          anime: [],
+        })
+      }
+
+      groups.get(key).anime.push(anime)
+    })
+
+    return Array.from(groups.values())
+      .map((group) => {
+        const term = search.trim().toLowerCase()
+
+        const matchesGroupSearch =
+          !term ||
+          group.name.toLowerCase().includes(term) ||
+          group.anime.some((anime) =>
+            (anime.title || '').toLowerCase().includes(term),
+          )
+
+        const visibleAnime = group.anime.filter((anime) => {
+          const matchesSearch =
+            !term ||
+            group.name.toLowerCase().includes(term) ||
+            (anime.title || '').toLowerCase().includes(term)
+
+          const matchesFilter =
+            filter === 'All' || anime.status === filter
+
+          return matchesSearch && matchesFilter
+        })
+
+        return {
+          ...group,
+          visibleAnime: matchesGroupSearch ? visibleAnime : [],
+        }
+      })
+      .filter((group) => group.visibleAnime.length > 0)
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }, [animeList, search, filter])
+
+  function clearMessages() {
+    setError('')
+    setSuccessMessage('')
+  }
+
   function toggleAnimeSelection(anime) {
     setSelectedAnime((previous) => {
-      const alreadySelected = previous.some(
+      const exists = previous.some(
         (item) => Number(item.id) === Number(anime.id),
       )
 
-      if (alreadySelected) {
-        return previous.filter(
-          (item) => Number(item.id) !== Number(anime.id),
-        )
-      }
-
-      return [...previous, anime]
+      return exists
+        ? previous.filter((item) => Number(item.id) !== Number(anime.id))
+        : [...previous, anime]
     })
   }
 
@@ -244,21 +753,24 @@ function MyCollection() {
   }
 
   function openAddAnimeModal(franchise) {
+    clearMessages()
+
     setFranchiseModal({
       type: 'existing',
-      franchiseId: franchise.id,
+      franchiseId: franchise.franchiseId,
       franchiseName: franchise.name,
     })
 
     setAnimeSearch('')
     setAnimeSearchResults([])
+    setSearchingAnime(false)
     setNewFranchiseName('')
     setSelectedAnime([])
-    setError('')
-    setSuccessMessage('')
   }
 
   function openCreateFranchiseModal() {
+    clearMessages()
+
     setFranchiseModal({
       type: 'new',
       franchiseId: null,
@@ -267,14 +779,13 @@ function MyCollection() {
 
     setAnimeSearch('')
     setAnimeSearchResults([])
+    setSearchingAnime(false)
     setNewFranchiseName('')
     setSelectedAnime([])
-    setError('')
-    setSuccessMessage('')
   }
 
   function closeFranchiseModal() {
-    if (addingAnimeId !== null) return
+    if (addingAnime) return
 
     setFranchiseModal(null)
     setAnimeSearch('')
@@ -284,13 +795,11 @@ function MyCollection() {
     setSearchingAnime(false)
   }
 
-  // Add all selected anime to one franchise.
-  // Existing anime and their progress are never modified.
   async function addAnimeToFranchise(selectedAnimeList) {
     if (
       !user?.id ||
       !franchiseModal ||
-      addingAnimeId !== null ||
+      addingAnime ||
       !selectedAnimeList.length
     ) {
       return
@@ -306,7 +815,7 @@ function MyCollection() {
       targetName = newFranchiseName.trim()
 
       if (!targetName) {
-        setError('Enter a name for your new franchise first.')
+        setError('Enter a name for your new franchise.')
         return
       }
 
@@ -323,7 +832,6 @@ function MyCollection() {
       }
     }
 
-    // Remove duplicate IDs from the selection itself.
     const uniqueSelections = selectedAnimeList.filter(
       (anime, index, self) =>
         self.findIndex(
@@ -331,122 +839,94 @@ function MyCollection() {
         ) === index,
     )
 
-    setAddingAnimeId(uniqueSelections[0].id)
-    setError('')
-    setSuccessMessage('')
+    setAddingAnime(true)
+    clearMessages()
 
-    // Check local Collection entries first.
-    const existingLocalIds = new Set(
-      animeList.map((anime) => Number(anime.anilist_id)),
-    )
+    try {
+      const selectedIds = uniqueSelections.map((anime) => Number(anime.id))
 
-    const selectionsToCheck = uniqueSelections.filter(
-      (anime) => !existingLocalIds.has(Number(anime.id)),
-    )
+      const { data: existingEntries, error: duplicateError } =
+        await supabase
+          .from('anime')
+          .select('anilist_id, is_watchlist')
+          .eq('user_id', user.id)
+          .in('anilist_id', selectedIds)
 
-    if (selectionsToCheck.length === 0) {
-      setError('All selected anime are already in your Collection.')
-      setAddingAnimeId(null)
-      return
-    }
+      if (duplicateError) throw duplicateError
 
-    // Check Supabase to prevent duplicate Collection entries.
-    const { data: existingAnime, error: duplicateError } = await supabase
-      .from('anime')
-      .select('anilist_id')
-      .eq('user_id', user.id)
-      .eq('is_watchlist', false)
-      .in(
-        'anilist_id',
-        selectionsToCheck.map((anime) => anime.id),
+      const existingIds = new Set(
+        (existingEntries || []).map((entry) =>
+          Number(entry.anilist_id),
+        ),
       )
 
-    if (duplicateError) {
-      setError(duplicateError.message)
-      setAddingAnimeId(null)
-      return
+      const animeToInsert = uniqueSelections.filter(
+        (anime) => !existingIds.has(Number(anime.id)),
+      )
+
+      if (animeToInsert.length === 0) {
+        setError(
+          'All selected anime are already saved in your Collection or Watchlist.',
+        )
+        return
+      }
+
+      const newAnimeEntries = animeToInsert.map((anime) => ({
+        user_id: user.id,
+        anilist_id: anime.id,
+        title: getAnimeTitle(anime),
+        image_url: getAnimeImage(anime),
+        total_episodes: anime.episodes || 0,
+        episodes_watched: 0,
+        status: 'Planning',
+        rating: null,
+        is_favourite: false,
+        is_watchlist: false,
+        anime_type: anime.format || 'Anime',
+        franchise_id: targetId,
+        franchise_name: targetName,
+      }))
+
+      const { data: insertedAnime, error: insertError } = await supabase
+        .from('anime')
+        .insert(newAnimeEntries)
+        .select()
+
+      if (insertError) throw insertError
+
+      const insertedEntries = insertedAnime || []
+
+      setAnimeList((current) => [
+        ...insertedEntries,
+        ...current,
+      ])
+
+      setExpandedFranchises((current) => ({
+        ...current,
+        [String(targetId)]: true,
+      }))
+
+      const skippedCount =
+        uniqueSelections.length - insertedEntries.length
+
+      setSuccessMessage(
+        `${insertedEntries.length} anime added to "${targetName}".` +
+          (skippedCount > 0
+            ? ` ${skippedCount} already-saved ${skippedCount === 1 ? 'entry was' : 'entries were'} skipped.`
+            : ''),
+      )
+
+      setFranchiseModal(null)
+      setAnimeSearch('')
+      setAnimeSearchResults([])
+      setNewFranchiseName('')
+      setSelectedAnime([])
+    } catch (addError) {
+      console.error('Adding anime error:', addError)
+      setError(addError.message || 'Unable to add the selected anime.')
+    } finally {
+      setAddingAnime(false)
     }
-
-    const existingDatabaseIds = new Set(
-      (existingAnime || []).map(
-        (anime) => Number(anime.anilist_id),
-      ),
-    )
-
-    const animeToInsert = selectionsToCheck.filter(
-      (anime) => !existingDatabaseIds.has(Number(anime.id)),
-    )
-
-    if (animeToInsert.length === 0) {
-      setError('All selected anime are already in your Collection.')
-      setAddingAnimeId(null)
-      return
-    }
-
-    // Prepare only the anime explicitly selected by the user.
-    const newAnimeEntries = animeToInsert.map((anime) => ({
-      user_id: user.id,
-      anilist_id: anime.id,
-      title:
-        anime.title?.english ||
-        anime.title?.romaji ||
-        anime.title?.native ||
-        'Unknown Anime',
-      image_url:
-        anime.coverImage?.large ||
-        anime.coverImage?.medium ||
-        null,
-      total_episodes: anime.episodes || 0,
-      episodes_watched: 0,
-      status: 'Planning',
-      rating: null,
-      is_favourite: false,
-      is_watchlist: false,
-      anime_type: anime.format || 'Anime',
-      franchise_id: targetId,
-      franchise_name: targetName,
-    }))
-
-    // Insert all selected anime in one request.
-    const { data: insertedAnime, error: insertError } = await supabase
-      .from('anime')
-      .insert(newAnimeEntries)
-      .select()
-
-    if (insertError) {
-      setError(insertError.message)
-      setAddingAnimeId(null)
-      return
-    }
-
-    const insertedEntries = insertedAnime || []
-
-    setAnimeList((current) => [
-      ...insertedEntries,
-      ...current,
-    ])
-
-    setExpandedFranchises((current) => ({
-      ...current,
-      [targetId]: true,
-    }))
-
-    const skippedCount = uniqueSelections.length - insertedEntries.length
-
-    setSuccessMessage(
-      `${insertedEntries.length} anime added to "${targetName}".` +
-        (skippedCount > 0
-          ? ` ${skippedCount} duplicate ${skippedCount === 1 ? 'entry was' : 'entries were'} skipped.`
-          : ''),
-    )
-
-    setFranchiseModal(null)
-    setAnimeSearch('')
-    setAnimeSearchResults([])
-    setNewFranchiseName('')
-    setSelectedAnime([])
-    setSearchingAnime(false)
-    setAddingAnimeId(null)
   }
 
   async function updateEpisodes(anime, value) {
@@ -462,18 +942,18 @@ function MyCollection() {
     if (total > 0) watched = Math.min(watched, total)
 
     setUpdatingId(anime.id)
-    setError('')
+    clearMessages()
 
-    const { error: updateError } = await supabase
-      .from('anime')
-      .update({ episodes_watched: watched })
-      .eq('id', anime.id)
-      .eq('user_id', user.id)
-      .eq('is_watchlist', false)
+    try {
+      const { error: updateError } = await supabase
+        .from('anime')
+        .update({ episodes_watched: watched })
+        .eq('id', anime.id)
+        .eq('user_id', user.id)
+        .eq('is_watchlist', false)
 
-    if (updateError) {
-      setError(updateError.message)
-    } else {
+      if (updateError) throw updateError
+
       setAnimeList((current) =>
         current.map((item) =>
           item.id === anime.id
@@ -481,16 +961,18 @@ function MyCollection() {
             : item,
         ),
       )
+    } catch (updateError) {
+      setError(updateError.message || 'Unable to update episode progress.')
+    } finally {
+      setUpdatingId(null)
     }
-
-    setUpdatingId(null)
   }
 
   async function updateStatus(anime, newStatus) {
     if (!user?.id) return
 
     setStatusUpdatingId(anime.id)
-    setError('')
+    clearMessages()
 
     const updates = { status: newStatus }
 
@@ -501,16 +983,16 @@ function MyCollection() {
       updates.episodes_watched = Number(anime.total_episodes)
     }
 
-    const { error: updateError } = await supabase
-      .from('anime')
-      .update(updates)
-      .eq('id', anime.id)
-      .eq('user_id', user.id)
-      .eq('is_watchlist', false)
+    try {
+      const { error: updateError } = await supabase
+        .from('anime')
+        .update(updates)
+        .eq('id', anime.id)
+        .eq('user_id', user.id)
+        .eq('is_watchlist', false)
 
-    if (updateError) {
-      setError(updateError.message)
-    } else {
+      if (updateError) throw updateError
+
       setAnimeList((current) =>
         current.map((item) =>
           item.id === anime.id
@@ -518,29 +1000,31 @@ function MyCollection() {
             : item,
         ),
       )
+    } catch (updateError) {
+      setError(updateError.message || 'Unable to update anime status.')
+    } finally {
+      setStatusUpdatingId(null)
     }
-
-    setStatusUpdatingId(null)
   }
 
   async function updateRating(animeId, rating) {
     if (!user?.id) return
 
     setRatingUpdatingId(animeId)
-    setError('')
+    clearMessages()
 
-    const newRating = rating ? Number(rating) : null
+    const newRating = rating === '' ? null : Number(rating)
 
-    const { error: updateError } = await supabase
-      .from('anime')
-      .update({ rating: newRating })
-      .eq('id', animeId)
-      .eq('user_id', user.id)
-      .eq('is_watchlist', false)
+    try {
+      const { error: updateError } = await supabase
+        .from('anime')
+        .update({ rating: newRating })
+        .eq('id', animeId)
+        .eq('user_id', user.id)
+        .eq('is_watchlist', false)
 
-    if (updateError) {
-      setError(updateError.message)
-    } else {
+      if (updateError) throw updateError
+
       setAnimeList((current) =>
         current.map((item) =>
           item.id === animeId
@@ -548,28 +1032,31 @@ function MyCollection() {
             : item,
         ),
       )
+    } catch (updateError) {
+      setError(updateError.message || 'Unable to update rating.')
+    } finally {
+      setRatingUpdatingId(null)
     }
-
-    setRatingUpdatingId(null)
   }
 
   async function toggleFavourite(anime) {
     if (!user?.id) return
 
     setFavouriteUpdatingId(anime.id)
+    clearMessages()
 
     const newValue = !anime.is_favourite
 
-    const { error: updateError } = await supabase
-      .from('anime')
-      .update({ is_favourite: newValue })
-      .eq('id', anime.id)
-      .eq('user_id', user.id)
-      .eq('is_watchlist', false)
+    try {
+      const { error: updateError } = await supabase
+        .from('anime')
+        .update({ is_favourite: newValue })
+        .eq('id', anime.id)
+        .eq('user_id', user.id)
+        .eq('is_watchlist', false)
 
-    if (updateError) {
-      setError(updateError.message)
-    } else {
+      if (updateError) throw updateError
+
       setAnimeList((current) =>
         current.map((item) =>
           item.id === anime.id
@@ -577,9 +1064,11 @@ function MyCollection() {
             : item,
         ),
       )
+    } catch (updateError) {
+      setError(updateError.message || 'Unable to update favourite.')
+    } finally {
+      setFavouriteUpdatingId(null)
     }
-
-    setFavouriteUpdatingId(null)
   }
 
   function deleteAnime(anime) {
@@ -595,19 +1084,14 @@ function MyCollection() {
     if (!franchise?.anime?.length) return
 
     const firstAnime = franchise.anime[0]
-    const franchiseId = firstAnime.franchise_id
-
-    const allFranchiseAnime = franchiseId
-      ? animeList.filter((anime) => anime.franchise_id === franchiseId)
-      : [firstAnime]
 
     setDeleteConfirmation({
       type: 'franchise',
       franchise,
       anime: firstAnime,
-      franchiseId,
+      franchiseId: franchise.franchiseId,
       title: 'Remove Entire Franchise?',
-      message: `This will remove all ${allFranchiseAnime.length} anime from "${franchise.name}" in your Collection. Watchlist entries will not be removed.`,
+      message: `This will remove all ${franchise.anime.length} anime from "${franchise.name}" in your Collection. Watchlist entries will not be removed.`,
     })
   }
 
@@ -615,57 +1099,55 @@ function MyCollection() {
     if (!user?.id || !deleteConfirmation) return
 
     const confirmation = deleteConfirmation
-    setError('')
+    clearMessages()
 
-    if (confirmation.type === 'anime') {
-      const animeId = confirmation.anime.id
+    try {
+      if (confirmation.type === 'anime') {
+        const animeId = confirmation.anime.id
 
-      setDeletingId(animeId)
+        setDeletingId(animeId)
 
-      const { error: deleteError } = await supabase
-        .from('anime')
-        .delete()
-        .eq('id', animeId)
-        .eq('user_id', user.id)
-        .eq('is_watchlist', false)
+        const { error: deleteError } = await supabase
+          .from('anime')
+          .delete()
+          .eq('id', animeId)
+          .eq('user_id', user.id)
+          .eq('is_watchlist', false)
 
-      if (deleteError) {
-        setError(deleteError.message)
-      } else {
+        if (deleteError) throw deleteError
+
         setAnimeList((current) =>
           current.filter((item) => item.id !== animeId),
         )
+
+        setSuccessMessage('Anime removed from your Collection.')
       }
 
-      setDeletingId(null)
-    }
+      if (confirmation.type === 'franchise') {
+        const { franchise, franchiseId, anime } = confirmation
 
-    if (confirmation.type === 'franchise') {
-      const { franchise, franchiseId, anime } = confirmation
+        setDeletingFranchiseId(franchise.id)
 
-      setDeletingFranchiseId(franchise.id)
+        let deleteQuery = supabase
+          .from('anime')
+          .delete()
+          .eq('user_id', user.id)
+          .eq('is_watchlist', false)
 
-      let deleteQuery = supabase
-        .from('anime')
-        .delete()
-        .eq('user_id', user.id)
-        .eq('is_watchlist', false)
+        if (franchiseId) {
+          deleteQuery = deleteQuery.eq('franchise_id', franchiseId)
+        } else {
+          deleteQuery = deleteQuery.eq('id', anime.id)
+        }
 
-      if (franchiseId) {
-        deleteQuery = deleteQuery.eq('franchise_id', franchiseId)
-      } else {
-        deleteQuery = deleteQuery.eq('id', anime.id)
-      }
+        const { error: deleteError } = await deleteQuery
 
-      const { error: deleteError } = await deleteQuery
+        if (deleteError) throw deleteError
 
-      if (deleteError) {
-        setError(deleteError.message)
-      } else {
         setAnimeList((current) =>
           current.filter((item) =>
             franchiseId
-              ? item.franchise_id !== franchiseId
+              ? String(item.franchise_id) !== String(franchiseId)
               : item.id !== anime.id,
           ),
         )
@@ -675,21 +1157,18 @@ function MyCollection() {
           delete next[franchise.id]
           return next
         })
+
+        setSuccessMessage(`"${franchise.name}" removed from your Collection.`)
       }
 
+      setDeleteConfirmation(null)
+    } catch (deleteError) {
+      console.error('Delete error:', deleteError)
+      setError(deleteError.message || 'Unable to remove the selected anime.')
+    } finally {
+      setDeletingId(null)
       setDeletingFranchiseId(null)
     }
-
-    setDeleteConfirmation(null)
-  }
-
-  function getProgress(anime) {
-    const total = Number(anime.total_episodes) || 0
-    const watched = Number(anime.episodes_watched) || 0
-
-    if (total <= 0) return 0
-
-    return Math.min(100, (watched / total) * 100)
   }
 
   function saveEpisodeDraft(anime) {
@@ -710,7 +1189,14 @@ function MyCollection() {
 
     const nextValue = Number(draft)
 
-    if (!Number.isFinite(nextValue)) return
+    if (!Number.isFinite(nextValue)) {
+      setEpisodeDrafts((current) => {
+        const next = { ...current }
+        delete next[anime.id]
+        return next
+      })
+      return
+    }
 
     if (Math.floor(nextValue) !== watched) {
       updateEpisodes(anime, nextValue)
@@ -722,51 +1208,6 @@ function MyCollection() {
       return next
     })
   }
-
-  const stats = useMemo(
-    () => ({
-      total: animeList.length,
-      watching: animeList.filter((a) => a.status === 'Watching').length,
-      completed: animeList.filter((a) => a.status === 'Completed').length,
-      planning: animeList.filter((a) => a.status === 'Planning').length,
-    }),
-    [animeList],
-  )
-
-  const filteredAnime = useMemo(() => {
-    return animeList.filter((anime) => {
-      const matchesSearch = anime.title
-        ?.toLowerCase()
-        .includes(search.toLowerCase())
-
-      const matchesFilter =
-        filter === 'All' || anime.status === filter
-
-      return matchesSearch && matchesFilter
-    })
-  }, [animeList, search, filter])
-
-  const franchises = useMemo(() => {
-    const groups = new Map()
-
-    filteredAnime.forEach((anime) => {
-      const key = anime.franchise_id || `individual-${anime.id}`
-
-      if (!groups.has(key)) {
-        groups.set(key, {
-          id: key,
-          name: anime.franchise_name || anime.title || 'Unknown Franchise',
-          anime: [],
-        })
-      }
-
-      groups.get(key).anime.push(anime)
-    })
-
-    return Array.from(groups.values()).sort((a, b) =>
-      a.name.localeCompare(b.name),
-    )
-  }, [filteredAnime])
 
   function toggleFranchise(franchiseId) {
     setExpandedFranchises((current) => ({
@@ -786,63 +1227,69 @@ function MyCollection() {
         : String(watched)
 
     return (
-      <div
+      <article
         key={anime.id}
         className="group min-w-0 overflow-hidden rounded-xl border border-white/8 bg-linear-to-b from-[#191919] to-[#101010] transition duration-300 hover:-translate-y-1 hover:border-red-500/35 hover:shadow-xl hover:shadow-red-950/15"
       >
-        <div
-          className="relative aspect-3/4 cursor-pointer overflow-hidden bg-[#171717]"
-          onClick={() => navigate(`/anime/${anime.anilist_id}`)}
-          title="View anime details"
-        >
-          {anime.image_url ? (
-            <img
-              src={anime.image_url}
-              alt={anime.title}
-              className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-              loading="lazy"
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center text-gray-600">
-              <Tv size={32} />
-            </div>
-          )}
+        <div className="relative aspect-3/4 overflow-hidden bg-[#171717]">
+          <button
+            type="button"
+            onClick={() => navigate(`/anime/${anime.anilist_id}`)}
+            title="View anime details"
+            className="absolute inset-0 z-0 h-full w-full"
+          >
+            {anime.image_url ? (
+              <img
+                src={anime.image_url}
+                alt={anime.title}
+                className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                loading="lazy"
+              />
+            ) : (
+              <div className="flex items-center justify-center text-gray-600">
+                <Tv size={32} />
+              </div>
+            )}
+          </button>
 
-          <div className="absolute inset-0 bg-linear-to-t from-black/95 via-transparent to-black/35" />
+          <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-black/95 via-transparent to-black/35" />
 
-          <span className="absolute bottom-2 left-2 rounded bg-black/70 px-2 py-1 text-[9px] font-semibold text-gray-200 backdrop-blur-sm">
+          <span className="pointer-events-none absolute bottom-2 left-2 rounded bg-black/70 px-2 py-1 text-[9px] font-semibold text-gray-200 backdrop-blur-sm">
             {anime.anime_type || 'Anime'}
           </span>
 
           {anime.rating && (
-            <span className="absolute right-2 top-2 flex items-center gap-1 rounded bg-black/70 px-2 py-1 text-[10px] font-semibold text-yellow-400 backdrop-blur-sm">
+            <span className="pointer-events-none absolute right-2 top-2 flex items-center gap-1 rounded bg-black/70 px-2 py-1 text-[10px] font-semibold text-yellow-400 backdrop-blur-sm">
               <Star size={10} className="fill-yellow-400" />
               {anime.rating}/10
             </span>
           )}
 
           <button
-            onClick={(event) => {
-              event.stopPropagation()
-              toggleFavourite(anime)
-            }}
+            type="button"
+            onClick={() => toggleFavourite(anime)}
             disabled={favouriteUpdatingId === anime.id}
-            title="Toggle favourite"
-            className="absolute left-2 top-2 rounded-lg border border-white/10 bg-black/60 p-2 text-white backdrop-blur-sm transition hover:bg-red-600 disabled:opacity-50"
+            title={anime.is_favourite ? 'Remove favourite' : 'Add to favourites'}
+            aria-label={anime.is_favourite ? 'Remove favourite' : 'Add to favourites'}
+            className="absolute left-2 top-2 z-10 rounded-lg border border-white/10 bg-black/60 p-2 text-white backdrop-blur-sm transition hover:bg-red-600 disabled:opacity-50"
           >
-            <Heart
-              size={13}
-              className={
-                anime.is_favourite
-                  ? 'fill-red-500 text-red-500'
-                  : ''
-              }
-            />
+            {favouriteUpdatingId === anime.id ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <Heart
+                size={13}
+                className={
+                  anime.is_favourite
+                    ? 'fill-red-500 text-red-500'
+                    : ''
+                }
+              />
+            )}
           </button>
         </div>
 
-        <div className="space-y-3 p-2.5">
-          <div className="flex items-start justify-between gap-1.5">
+        <div className="space-y-3 p-3">
+          <div className="flex items-start justify-between gap-2">
             <h3
               className="min-h-9 min-w-0 text-xs font-semibold leading-4 text-white"
               title={anime.title}
@@ -851,9 +1298,11 @@ function MyCollection() {
             </h3>
 
             <button
+              type="button"
               onClick={() => deleteAnime(anime)}
               disabled={deletingId === anime.id}
               title="Remove anime"
+              aria-label={`Remove ${anime.title}`}
               className="shrink-0 rounded-md p-1 text-gray-500 transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
             >
               {deletingId === anime.id ? (
@@ -866,13 +1315,13 @@ function MyCollection() {
 
           <div>
             <div className="mb-1.5 flex items-center justify-between text-[10px]">
-              <span className="text-gray-500">Progress</span>
+              <span className="text-gray-500">Episode progress</span>
               <span className="font-medium text-gray-300">
                 {watched}/{total || '?'}
               </span>
             </div>
 
-            <div className="h-1 overflow-hidden rounded-full bg-white/10">
+            <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
               <div
                 className="h-full rounded-full bg-linear-to-r from-red-700 to-red-400 transition-all duration-300"
                 style={{ width: `${progress}%` }}
@@ -885,7 +1334,7 @@ function MyCollection() {
               htmlFor={`episodes-${anime.id}`}
               className="text-[10px] text-gray-500"
             >
-              Watched
+              Watched episodes
             </label>
 
             <div className="flex items-center gap-1.5">
@@ -906,7 +1355,7 @@ function MyCollection() {
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') event.currentTarget.blur()
                 }}
-                className="w-12 rounded-md border border-white/10 bg-white/5 px-1 py-1 text-center text-[11px] text-white outline-none focus:border-red-500"
+                className="collection-themed-input w-14 rounded-md border px-1.5 py-1.5 text-center text-xs outline-none focus:border-red-500"
               />
 
               {updatingId === anime.id && (
@@ -917,12 +1366,13 @@ function MyCollection() {
 
           <div className="relative">
             <select
+              aria-label={`Status for ${anime.title}`}
               value={anime.status || 'Planning'}
               disabled={statusUpdatingId === anime.id}
               onChange={(event) =>
                 updateStatus(anime, event.target.value)
               }
-              className="w-full appearance-none rounded-md border border-white/8 bg-[#202020] px-2 py-1.5 pr-7 text-[10px] text-gray-200 outline-none transition focus:border-red-500 disabled:opacity-50"
+              className="collection-themed-control w-full appearance-none rounded-md border px-2.5 py-2 pr-8 text-xs outline-none transition focus:border-red-500 disabled:opacity-50"
             >
               {ANIME_STATUSES.map((status) => (
                 <option key={status} value={status}>
@@ -931,27 +1381,35 @@ function MyCollection() {
               ))}
             </select>
 
-            <Play
-              size={10}
-              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rotate-90 text-gray-500"
-            />
+            {statusUpdatingId === anime.id ? (
+              <Loader2
+                size={12}
+                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-red-400"
+              />
+            ) : (
+              <ChevronDown
+                size={13}
+                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-500"
+              />
+            )}
           </div>
 
           <div className="flex items-center justify-between border-t border-white/6 pt-2">
-            <div className="flex items-center gap-1 text-[10px] text-gray-500">
+            <div className="flex items-center gap-1.5 text-[10px] text-gray-500">
               <Star size={11} className="fill-yellow-400 text-yellow-400" />
-              Rating
+              Your rating
             </div>
 
             <select
-              value={anime.rating || ''}
+              aria-label={`Rating for ${anime.title}`}
+              value={anime.rating ?? ''}
               disabled={ratingUpdatingId === anime.id}
               onChange={(event) =>
                 updateRating(anime.id, event.target.value)
               }
-              className="max-w-18 rounded-md border border-white/8 bg-[#202020] px-1.5 py-1 text-[10px] text-gray-200 outline-none focus:border-red-500 disabled:opacity-50"
+              className="collection-themed-control max-w-20 rounded-md border px-2 py-1.5 text-xs outline-none focus:border-red-500 disabled:opacity-50"
             >
-              <option value="">None</option>
+              <option value="">Not rated</option>
               {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((rating) => (
                 <option key={rating} value={rating}>
                   {rating}/10
@@ -961,46 +1419,99 @@ function MyCollection() {
           </div>
 
           {anime.status === 'Completed' && (
-            <div className="flex items-center gap-1 text-[10px] font-medium text-green-400">
-              <Check size={11} />
+            <div className="flex items-center gap-1.5 text-[10px] font-medium text-green-400">
+              <Check size={12} />
               Completed
             </div>
           )}
         </div>
+      </article>
+    )
+  }
+
+  if (loading) {
+    return (
+      <div className="collection-page min-h-screen pb-10">
+        <style>{COLLECTION_THEME_STYLES}</style>
+        <CollectionSkeleton />
       </div>
     )
   }
 
   return (
-    <div className="collection-page min-h-screen space-y-6 pb-10 text-white">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+    <div className="collection-page min-h-screen space-y-6 pb-10">
+      <style>{COLLECTION_THEME_STYLES}</style>
+
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <div className="mb-2 flex items-center gap-2 text-red-400">
             <Library size={17} />
-            <span className="text-[11px] font-bold uppercase tracking-[0.22em]">
+            <span className="text-[11px] font-bold uppercase tracking-[0.2em]">
               Your personal library
             </span>
           </div>
 
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+          <h1 className="collection-themed-text text-2xl font-bold tracking-tight sm:text-3xl">
             My Collection
           </h1>
 
-          <p className="mt-1 text-sm text-gray-400">
-            Your anime journey, all in one place.
+          <p className="collection-themed-muted mt-1 text-sm">
+            Keep track of the anime you have saved.
           </p>
         </div>
 
         <button
+          type="button"
           onClick={() => navigate('/explore')}
-          className="inline-flex w-fit items-center gap-2 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold transition hover:bg-red-500"
+          className="inline-flex min-h-10 w-fit items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-red-500 active:scale-[0.98]"
         >
           <Plus size={15} />
           Add Anime
         </button>
-      </div>
+      </header>
 
-      {/* Statistics */}
+      {error && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-3 rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-xs text-red-300"
+        >
+          <div className="flex items-start gap-2">
+            <AlertCircle size={15} className="mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setError('')}
+            className="shrink-0 text-red-300 hover:text-white"
+            aria-label="Dismiss error"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
+      {successMessage && (
+        <div
+          role="status"
+          className="flex items-start justify-between gap-3 rounded-lg border border-green-500/20 bg-green-500/10 px-4 py-3 text-xs text-green-300"
+        >
+          <div className="flex items-start gap-2">
+            <Check size={15} className="mt-0.5 shrink-0" />
+            <span>{successMessage}</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSuccessMessage('')}
+            className="shrink-0 text-green-300 hover:text-white"
+            aria-label="Dismiss message"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { label: 'Total Anime', value: stats.total, icon: Library, color: 'text-white' },
@@ -1013,12 +1524,13 @@ function MyCollection() {
           return (
             <div
               key={stat.label}
-              className="rounded-xl border border-white/8 bg-linear-to-br from-white/7 to-white/2 p-3.5 transition hover:border-red-500/25"
+              className="collection-themed-surface rounded-xl border bg-linear-to-br from-white/7 to-white/2 p-3.5 transition hover:border-red-500/25"
             >
-              <div className="flex items-center justify-between">
-                <p className="text-[11px] text-gray-400">{stat.label}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="collection-themed-muted text-[11px]">{stat.label}</p>
                 <Icon size={15} className={stat.color} />
               </div>
+
               <p className={`mt-2 text-2xl font-bold ${stat.color}`}>
                 {stat.value}
               </p>
@@ -1027,7 +1539,6 @@ function MyCollection() {
         })}
       </div>
 
-      {/* Collection search */}
       <div className="relative">
         <Search
           size={15}
@@ -1039,67 +1550,77 @@ function MyCollection() {
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search your collection..."
-          className="w-full rounded-lg border border-white/10 bg-white/4 py-2.5 pl-9 pr-9 text-xs text-white outline-none transition placeholder:text-gray-500 focus:border-red-500/60"
+          aria-label="Search your collection"
+          className="collection-themed-input w-full rounded-lg border py-3 pl-9 pr-10 text-xs outline-none transition focus:border-red-500/60"
         />
 
         {search && (
           <button
+            type="button"
             onClick={() => setSearch('')}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-red-500"
             title="Clear search"
+            aria-label="Clear search"
           >
             <X size={14} />
           </button>
         )}
       </div>
 
-      {/* View switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg border border-white/8 bg-[#111114] p-1">
+        <div className="collection-themed-surface inline-flex max-w-full rounded-lg border p-1">
           <button
+            type="button"
             onClick={() => setViewMode('anime')}
-            className={`flex items-center gap-2 rounded-md px-3.5 py-2 text-[11px] font-semibold transition ${
+            aria-pressed={viewMode === 'anime'}
+            className={`flex items-center gap-2 rounded-md px-3 py-2.5 text-[11px] font-semibold transition sm:px-4 ${
               viewMode === 'anime'
                 ? 'bg-red-600 text-white shadow-lg shadow-red-950/30'
-                : 'text-gray-400 hover:text-white'
+                : 'collection-themed-muted hover:text-red-500'
             }`}
           >
             <Library size={14} />
-            Anime View
+            Anime
           </button>
 
           <button
+            type="button"
             onClick={() => setViewMode('franchise')}
-            className={`flex items-center gap-2 rounded-md px-3.5 py-2 text-[11px] font-semibold transition ${
+            aria-pressed={viewMode === 'franchise'}
+            className={`flex items-center gap-2 rounded-md px-3 py-2.5 text-[11px] font-semibold transition sm:px-4 ${
               viewMode === 'franchise'
                 ? 'bg-red-600 text-white shadow-lg shadow-red-950/30'
-                : 'text-gray-400 hover:text-white'
+                : 'collection-themed-muted hover:text-red-500'
             }`}
           >
             <Layers size={14} />
-            Franchise View
+            Franchises
           </button>
         </div>
 
         {viewMode === 'franchise' && (
-          <span className="text-[10px] text-gray-500">
-            {franchises.length} franchise groups
+          <span className="collection-themed-subtle text-[10px]">
+            {franchises.length} groups
           </span>
         )}
       </div>
 
-      {/* Status filters */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        <SlidersHorizontal size={15} className="shrink-0 text-gray-500" />
+      <div className="flex items-center gap-2 overflow-x-auto pb-2">
+        <SlidersHorizontal
+          size={15}
+          className="shrink-0 text-gray-500"
+        />
 
         {FILTERS.map((item) => (
           <button
+            type="button"
             key={item}
             onClick={() => setFilter(item)}
-            className={`shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-medium transition ${
+            aria-pressed={filter === item}
+            className={`shrink-0 rounded-lg px-3 py-2 text-[11px] font-medium transition ${
               filter === item
                 ? 'bg-red-600 text-white shadow-lg shadow-red-950/30'
-                : 'border border-white/8 bg-white/3 text-gray-400 hover:border-white/20 hover:text-white'
+                : 'collection-themed-control border hover:border-red-500/40 hover:text-red-500'
             }`}
           >
             {item}
@@ -1107,41 +1628,34 @@ function MyCollection() {
         ))}
       </div>
 
-      {error && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-xs text-red-300">
-          <span>{error}</span>
-          <button
-            onClick={() => setError('')}
-            className="shrink-0 text-red-300 hover:text-white"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
+      {loadError ? (
+        <div className="flex min-h-64 flex-col items-center justify-center rounded-xl border border-red-500/20 bg-red-500/5 px-5 text-center">
+          <AlertCircle size={28} className="mb-3 text-red-400" />
 
-      {successMessage && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-green-500/20 bg-green-500/10 px-4 py-3 text-xs text-green-300">
-          <span>{successMessage}</span>
-          <button
-            onClick={() => setSuccessMessage('')}
-            className="shrink-0 text-green-300 hover:text-white"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
+          <h2 className="collection-themed-text text-base font-semibold">
+            Couldn't load your collection
+          </h2>
 
-      {loading ? (
-        <div className="flex min-h-64 items-center justify-center gap-3 text-gray-400">
-          <Loader2 size={20} className="animate-spin text-red-400" />
-          <span className="text-xs">Loading your collection...</span>
+          <p className="collection-themed-muted mt-2 max-w-sm text-xs leading-5">
+            {loadError}
+          </p>
+
+          <button
+            type="button"
+            onClick={() => setReloadKey((key) => key + 1)}
+            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-red-500"
+          >
+            <RefreshCw size={14} />
+            Try Again
+          </button>
         </div>
       ) : (
         <>
-          <div className="flex flex-col justify-between gap-3 border-b border-white/8 pb-3 sm:flex-row sm:items-center">
-            <h2 className="text-sm font-semibold">
+          <div className="flex flex-col justify-between gap-3 border-b pb-3 sm:flex-row sm:items-center" style={{ borderColor: 'var(--collection-border)' }}>
+            <h2 className="collection-themed-text text-sm font-semibold">
               {viewMode === 'anime' ? 'Your Anime' : 'Your Franchises'}
-              <span className="ml-2 text-xs font-normal text-gray-500">
+
+              <span className="collection-themed-subtle ml-2 text-xs font-normal">
                 {viewMode === 'anime'
                   ? `${filteredAnime.length} titles`
                   : `${franchises.length} groups`}
@@ -1149,7 +1663,7 @@ function MyCollection() {
             </h2>
 
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-[10px] text-gray-500">
+              <span className="collection-themed-subtle text-[10px]">
                 {filter === 'All' ? 'All statuses' : filter}
               </span>
 
@@ -1157,72 +1671,99 @@ function MyCollection() {
                 <button
                   type="button"
                   onClick={openCreateFranchiseModal}
-                  className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-[10px] font-semibold text-white transition hover:bg-red-500"
+                  className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-3 py-2.5 text-[10px] font-semibold text-white transition hover:bg-red-500"
                 >
                   <Plus size={13} />
-                  Create New Franchise
+                  New Franchise
                 </button>
               )}
             </div>
           </div>
 
-          {/* Anime View */}
           {viewMode === 'anime' && (
             filteredAnime.length === 0 ? (
-              <div className="flex min-h-64 flex-col items-center justify-center rounded-xl border border-dashed border-white/10 bg-white/2 px-4 text-center">
-                <Library size={25} className="mb-4 text-red-400" />
-                <h2 className="text-base font-semibold">No anime found</h2>
-                <p className="mt-2 max-w-sm text-xs text-gray-500">
-                  Try changing your search or status filter.
+              <div className="collection-themed-surface flex min-h-64 flex-col items-center justify-center rounded-xl border border-dashed px-4 text-center">
+                <Library size={28} className="mb-4 text-red-400" />
+
+                <h2 className="collection-themed-text text-base font-semibold">
+                  {animeList.length === 0
+                    ? 'Your collection is empty'
+                    : 'No anime found'}
+                </h2>
+
+                <p className="collection-themed-muted mt-2 max-w-sm text-xs leading-5">
+                  {animeList.length === 0
+                    ? 'Explore anime and add the titles you want to track.'
+                    : 'Try changing your search or status filter.'}
                 </p>
+
+                {animeList.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/explore')}
+                    className="mt-5 inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-red-500"
+                  >
+                    <Plus size={14} />
+                    Explore Anime
+                  </button>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-                {filteredAnime.map((anime) => renderAnimeCard(anime))}
+                {filteredAnime.map(renderAnimeCard)}
               </div>
             )
           )}
 
-          {/* Franchise View */}
           {viewMode === 'franchise' && (
             franchises.length === 0 ? (
-              <div className="flex min-h-64 flex-col items-center justify-center rounded-xl border border-dashed border-white/10 bg-white/2 px-4 text-center">
-                <FolderOpen size={28} className="mb-4 text-red-400" />
-                <h2 className="text-base font-semibold">
+              <div className="collection-themed-surface flex min-h-64 flex-col items-center justify-center rounded-xl border border-dashed px-4 text-center">
+                <FolderOpen size={30} className="mb-4 text-red-400" />
+
+                <h2 className="collection-themed-text text-base font-semibold">
                   No franchise groups found
                 </h2>
-                <p className="mt-2 max-w-sm text-xs text-gray-500">
-                  Create a new franchise and add anime to get started.
+
+                <p className="collection-themed-muted mt-2 max-w-sm text-xs leading-5">
+                  Add anime to your collection and organize related entries into franchises.
                 </p>
+
                 <button
                   type="button"
                   onClick={openCreateFranchiseModal}
                   className="mt-5 inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-red-500"
                 >
                   <Plus size={14} />
-                  Create New Franchise
+                  Create Franchise
                 </button>
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {franchises.map((franchise) => {
-                  const isExpanded = Boolean(expandedFranchises[franchise.id])
+                  const isExpanded = Boolean(
+                    expandedFranchises[franchise.id],
+                  )
 
-                  const watchingCount = franchise.anime.filter(
+                  const allAnime = franchise.anime
+                  const visibleAnime = franchise.visibleAnime
+
+                  const mainAnime = getMainFranchiseAnime(allAnime)
+
+                  const watchingCount = allAnime.filter(
                     (anime) => anime.status === 'Watching',
                   ).length
 
-                  const completedCount = franchise.anime.filter(
+                  const completedCount = allAnime.filter(
                     (anime) => anime.status === 'Completed',
                   ).length
 
-                  const totalEpisodes = franchise.anime.reduce(
+                  const totalEpisodes = allAnime.reduce(
                     (sum, anime) =>
                       sum + (Number(anime.total_episodes) || 0),
                     0,
                   )
 
-                  const watchedEpisodes = franchise.anime.reduce(
+                  const watchedEpisodes = allAnime.reduce(
                     (sum, anime) =>
                       sum + (Number(anime.episodes_watched) || 0),
                     0,
@@ -1236,69 +1777,48 @@ function MyCollection() {
                         )
                       : 0
 
-                  const posters = franchise.anime.slice(0, 4)
-
                   return (
                     <section
                       key={franchise.id}
-                      className="overflow-hidden rounded-xl border border-white/8 bg-linear-to-br from-[#191919] to-[#101010] transition hover:border-red-500/25"
+                      className="collection-franchise-card overflow-hidden rounded-xl border transition hover:border-red-500/35"
                     >
                       <button
                         type="button"
                         onClick={() => toggleFranchise(franchise.id)}
-                        className="flex w-full flex-col gap-4 p-4 text-left transition hover:bg-white/2 sm:flex-row sm:items-center"
+                        aria-expanded={isExpanded}
+                        className="collection-franchise-toggle flex w-full items-center gap-3 p-3 text-left transition sm:gap-4 sm:p-3.5"
                       >
-                        <div className="flex h-24 w-28 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-black/30">
-                          {posters.length === 1 ? (
-                            posters[0].image_url ? (
-                              <img
-                                src={posters[0].image_url}
-                                alt={franchise.name}
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              <Film size={24} className="text-gray-600" />
-                            )
+                        <div className="collection-franchise-poster h-20 w-16 shrink-0 overflow-hidden rounded-lg border sm:h-24 sm:w-18">
+                          {mainAnime?.image_url ? (
+                            <img
+                              src={mainAnime.image_url}
+                              alt={`${franchise.name} main anime`}
+                              loading="lazy"
+                            />
                           ) : (
-                            <div className="grid h-full w-full grid-cols-2 gap-0.5">
-                              {posters.map((anime) => (
-                                <div
-                                  key={anime.id}
-                                  className="overflow-hidden bg-[#242424]"
-                                >
-                                  {anime.image_url ? (
-                                    <img
-                                      src={anime.image_url}
-                                      alt={anime.title}
-                                      className="h-full w-full object-cover"
-                                    />
-                                  ) : (
-                                    <div className="flex h-full items-center justify-center">
-                                      <Film size={14} className="text-gray-600" />
-                                    </div>
-                                  )}
-                                </div>
-                              ))}
+                            <div className="collection-franchise-poster-fallback flex h-full items-center justify-center">
+                              <Film size={23} />
                             </div>
                           )}
                         </div>
 
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded-md border border-red-500/20 bg-red-500/10 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-red-400">
+                            <span className="rounded-md border border-red-500/20 bg-red-500/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-red-400">
                               Franchise
                             </span>
-                            <span className="text-[10px] text-gray-500">
-                              {franchise.anime.length}{' '}
-                              {franchise.anime.length === 1 ? 'entry' : 'entries'}
+
+                            <span className="collection-franchise-subtle text-[10px]">
+                              {allAnime.length}{' '}
+                              {allAnime.length === 1 ? 'entry' : 'entries'}
                             </span>
                           </div>
 
-                          <h3 className="mt-2 truncate text-base font-bold text-white sm:text-lg">
+                          <h3 className="collection-franchise-title mt-1.5 line-clamp-1 text-sm font-bold sm:text-base">
                             {franchise.name}
                           </h3>
 
-                          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-gray-400">
+                          <div className="collection-franchise-muted mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]">
                             <span>{watchingCount} Watching</span>
                             <span>{completedCount} Completed</span>
                             <span>
@@ -1306,55 +1826,60 @@ function MyCollection() {
                             </span>
                           </div>
 
-                          <div className="mt-3 max-w-sm">
-                            <div className="mb-1 flex justify-between text-[9px] text-gray-500">
-                              <span>Franchise progress</span>
-                              <span>{Math.round(overallProgress)}%</span>
-                            </div>
-                            <div className="h-1 overflow-hidden rounded-full bg-white/10">
+                          <div className="mt-2 flex items-center gap-2">
+                            <div className="collection-franchise-progress-track h-1.5 min-w-0 flex-1 overflow-hidden rounded-full">
                               <div
                                 className="h-full rounded-full bg-linear-to-r from-red-700 to-red-400 transition-all"
                                 style={{ width: `${overallProgress}%` }}
                               />
                             </div>
+
+                            <span className="collection-franchise-muted w-8 shrink-0 text-right text-[9px] font-medium">
+                              {Math.round(overallProgress)}%
+                            </span>
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-end gap-2 text-gray-400">
-                          <span className="text-[10px]">
-                            {isExpanded ? 'Collapse' : 'View entries'}
-                          </span>
+                        <div className="collection-franchise-expand-control flex shrink-0 flex-col items-center justify-center gap-1">
                           {isExpanded ? (
                             <ChevronDown size={18} />
                           ) : (
                             <ChevronRight size={18} />
                           )}
+
+                          <span className="hidden text-[9px] sm:block">
+                            {isExpanded ? 'Collapse' : 'View'}
+                          </span>
                         </div>
                       </button>
 
                       {isExpanded && (
-                        <div className="border-t border-white/8 bg-black/15 p-4">
-                          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                            <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                        <div className="collection-franchise-expanded border-t p-3 sm:p-4">
+                          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                            <div className="collection-franchise-panel-heading flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider">
                               <Clapperboard size={13} />
                               Anime in this franchise
                             </div>
 
                             <div className="flex flex-wrap items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => openAddAnimeModal(franchise)}
-                                className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-[10px] font-semibold text-white transition hover:bg-red-500"
-                              >
-                                <Plus size={12} />
-                                Add Anime
-                              </button>
+                              {franchise.franchiseId && (
+                                <button
+                                  type="button"
+                                  onClick={() => openAddAnimeModal(franchise)}
+                                  className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-3 py-2.5 text-[10px] font-semibold text-white transition hover:bg-red-500"
+                                >
+                                  <Plus size={12} />
+                                  Add Anime
+                                </button>
+                              )}
 
                               <button
                                 type="button"
                                 onClick={() => deleteFranchise(franchise)}
-                                disabled={deletingFranchiseId === franchise.id}
-                                className="inline-flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-[10px] font-semibold text-red-400 transition hover:bg-red-500/20 disabled:opacity-50"
+                                disabled={
+                                  deletingFranchiseId === franchise.id
+                                }
+                                className="inline-flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2.5 text-[10px] font-semibold text-red-500 transition hover:bg-red-500/20 disabled:opacity-50"
                               >
                                 {deletingFranchiseId === franchise.id ? (
                                   <Loader2 size={12} className="animate-spin" />
@@ -1367,32 +1892,33 @@ function MyCollection() {
                           </div>
 
                           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                            {franchise.anime.map((anime) => (
+                            {visibleAnime.map((anime) => (
                               <div
                                 key={anime.id}
-                                className="group min-w-0 overflow-hidden rounded-lg border border-white/8 bg-[#151515]"
+                                className="collection-franchise-anime-card group min-w-0 overflow-hidden rounded-lg border"
                               >
                                 <button
                                   type="button"
                                   onClick={() =>
                                     navigate(`/anime/${anime.anilist_id}`)
                                   }
-                                  className="relative block aspect-3/4 w-full overflow-hidden bg-[#222]"
+                                  className="collection-franchise-anime-poster relative block aspect-3/4 w-full overflow-hidden"
                                 >
                                   {anime.image_url ? (
                                     <img
                                       src={anime.image_url}
                                       alt={anime.title}
                                       loading="lazy"
-                                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                                      className="transition duration-300 group-hover:scale-105"
                                     />
                                   ) : (
-                                    <div className="flex h-full items-center justify-center text-gray-600">
+                                    <div className="collection-franchise-anime-fallback flex h-full items-center justify-center">
                                       <Tv size={25} />
                                     </div>
                                   )}
 
                                   <div className="absolute inset-0 bg-linear-to-t from-black/90 to-transparent" />
+
                                   <span className="absolute bottom-2 left-2 right-2 line-clamp-2 text-left text-[10px] font-semibold text-white">
                                     {anime.title}
                                   </span>
@@ -1400,11 +1926,12 @@ function MyCollection() {
 
                                 <div className="space-y-2 p-2.5">
                                   <div className="flex items-center justify-between gap-1">
-                                    <span className="truncate text-[9px] text-gray-500">
+                                    <span className="collection-franchise-anime-subtle truncate text-[9px]">
                                       {anime.relation_type ||
                                         anime.anime_type ||
                                         'Anime'}
                                     </span>
+
                                     <button
                                       type="button"
                                       onClick={() => deleteAnime(anime)}
@@ -1413,7 +1940,8 @@ function MyCollection() {
                                         deletingFranchiseId === franchise.id
                                       }
                                       title="Remove this anime only"
-                                      className="rounded p-1 text-gray-500 transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
+                                      aria-label={`Remove ${anime.title}`}
+                                      className="collection-franchise-anime-subtle rounded p-1 transition hover:bg-red-500/10 hover:text-red-500 disabled:opacity-50"
                                     >
                                       {deletingId === anime.id ? (
                                         <Loader2 size={12} className="animate-spin" />
@@ -1423,17 +1951,18 @@ function MyCollection() {
                                     </button>
                                   </div>
 
-                                  <div className="flex items-center justify-between text-[9px] text-gray-400">
+                                  <div className="collection-franchise-anime-info flex items-center justify-between text-[9px]">
                                     <span>
                                       {Number(anime.episodes_watched) || 0}/
                                       {Number(anime.total_episodes) || '?'} eps
                                     </span>
+
                                     <span>
                                       {Math.round(getProgress(anime))}%
                                     </span>
                                   </div>
 
-                                  <div className="h-1 overflow-hidden rounded-full bg-white/10">
+                                  <div className="collection-franchise-progress-track h-1 overflow-hidden rounded-full">
                                     <div
                                       className="h-full rounded-full bg-red-500"
                                       style={{
@@ -1443,15 +1972,16 @@ function MyCollection() {
                                   </div>
 
                                   <div className="flex items-center justify-between gap-1">
-                                    <span className="truncate text-[9px] text-gray-500">
+                                    <span className="collection-franchise-anime-subtle truncate text-[9px]">
                                       {anime.status || 'Planning'}
                                     </span>
+
                                     <button
                                       type="button"
                                       onClick={() =>
                                         navigate(`/anime/${anime.anilist_id}`)
                                       }
-                                      className="text-[9px] font-semibold text-red-400 transition hover:text-red-300"
+                                      className="text-[9px] font-semibold text-red-500 transition hover:text-red-400"
                                     >
                                       Details
                                     </button>
@@ -1471,21 +2001,21 @@ function MyCollection() {
         </>
       )}
 
-      {/* Add Anime / Create Franchise Modal */}
+      {/* Add anime / create franchise modal */}
       {franchiseModal && (
         <div
-          className="fixed inset-0 z-100 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-100 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-4"
           onClick={closeFranchiseModal}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="add-franchise-anime-title"
-            className="max-h-[90vh] w-full max-w-xl animate-[deletePopup_0.25s_ease-out] overflow-hidden rounded-2xl border border-white/10 bg-[#171717] shadow-2xl shadow-black/60"
+            className="max-h-[92vh] w-full max-w-xl animate-[deletePopup_0.25s_ease-out] overflow-hidden rounded-2xl border border-white/10 bg-[#171717] shadow-2xl shadow-black/60"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-white/8 p-5">
-              <div>
+            <div className="flex items-center justify-between border-b border-white/8 p-4 sm:p-5">
+              <div className="min-w-0">
                 <div className="mb-1 flex items-center gap-2 text-red-400">
                   <FolderOpen size={16} />
                   <span className="text-[10px] font-bold uppercase tracking-wider">
@@ -1495,7 +2025,7 @@ function MyCollection() {
 
                 <h2
                   id="add-franchise-anime-title"
-                  className="text-lg font-bold text-white"
+                  className="text-base font-bold text-white sm:text-lg"
                 >
                   {franchiseModal.type === 'existing'
                     ? 'Add Anime to Franchise'
@@ -1505,14 +2035,14 @@ function MyCollection() {
                 <p className="mt-1 text-[11px] text-gray-500">
                   {franchiseModal.type === 'existing'
                     ? `Adding anime to ${franchiseModal.franchiseName}`
-                    : 'Choose a franchise name and search for anime to add.'}
+                    : 'Choose a name and select the anime to add.'}
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={closeFranchiseModal}
-                disabled={addingAnimeId !== null}
+                disabled={addingAnime}
                 className="rounded-lg p-2 text-gray-500 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
                 aria-label="Close popup"
               >
@@ -1520,7 +2050,7 @@ function MyCollection() {
               </button>
             </div>
 
-            <div className="max-h-[calc(90vh-90px)] space-y-4 overflow-y-auto p-5">
+            <div className="max-h-[calc(92vh-85px)] space-y-4 overflow-y-auto p-4 sm:p-5">
               {franchiseModal.type === 'new' && (
                 <div>
                   <label
@@ -1544,13 +2074,12 @@ function MyCollection() {
                 </div>
               )}
 
-              {/* AniList search input */}
               <div className="space-y-2">
                 <label
                   htmlFor="franchise-anime-search"
                   className="block text-xs font-semibold text-gray-300"
                 >
-                  Search Anime
+                  Search AniList
                 </label>
 
                 <div className="relative">
@@ -1564,29 +2093,22 @@ function MyCollection() {
                     type="text"
                     value={animeSearch}
                     onChange={(event) => {
-                      const value = event.target.value
-
-                      setAnimeSearch(value)
+                      setAnimeSearch(event.target.value)
                       setAnimeSearchResults([])
+                      setSearchingAnime(false)
                       setError('')
-
-                      if (value.trim().length < 2) {
-                        setSearchingAnime(false)
-                      }
                     }}
-                    placeholder="Type an anime name, e.g. Naruto..."
+                    placeholder="Search by anime title..."
                     autoComplete="off"
                     className="w-full rounded-lg border border-white/10 bg-[#222] py-3 pl-9 pr-10 text-xs text-white outline-none transition placeholder:text-gray-500 focus:border-red-500"
                   />
 
-                  {searchingAnime && (
+                  {searchingAnime ? (
                     <Loader2
                       size={15}
                       className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-red-400"
                     />
-                  )}
-
-                  {!searchingAnime && animeSearch && (
+                  ) : animeSearch ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -1600,128 +2122,130 @@ function MyCollection() {
                     >
                       <X size={14} />
                     </button>
-                  )}
+                  ) : null}
                 </div>
 
                 <p className="text-[10px] text-gray-500">
-                  Suggestions appear automatically as you type.
+                  Search results appear automatically as you type.
                 </p>
               </div>
 
-              {/* AniList search results */}
               {animeSearch.trim().length >= 2 && (
                 <div className="space-y-2">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                     {searchingAnime
                       ? 'Searching AniList...'
-                      : `Suggestions (${animeSearchResults.length})`}
+                      : `Search results (${animeSearchResults.length})`}
                   </p>
 
-                  {!searchingAnime &&
-                    animeSearchResults.length === 0 &&
-                    !error && (
-                      <div className="rounded-lg border border-dashed border-white/10 px-4 py-7 text-center">
-                        <Search
-                          size={22}
-                          className="mx-auto mb-2 text-gray-600"
-                        />
-                        <p className="text-xs text-gray-400">
-                          No anime found. Try another search.
-                        </p>
-                      </div>
-                    )}
-
-                  <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
-                    {animeSearchResults.map((anime) => {
-                      const title =
-                        anime.title?.english ||
-                        anime.title?.romaji ||
-                        anime.title?.native ||
-                        'Unknown Anime'
-
-                      const alreadyAdded = animeList.some(
-                        (item) =>
-                          Number(item.anilist_id) === Number(anime.id),
-                      )
-
-                      const isSelected = selectedAnime.some(
-                        (item) =>
-                          Number(item.id) === Number(anime.id),
-                      )
-
-                      return (
+                  {searchingAnime && animeSearchResults.length === 0 ? (
+                    <div className="space-y-2">
+                      {[1, 2, 3].map((item) => (
                         <div
-                          key={anime.id}
-                          className={`flex items-center gap-3 rounded-lg border p-2.5 transition ${
-                            isSelected
-                              ? 'border-green-500/40 bg-green-500/5'
-                              : 'border-white/8 bg-white/3 hover:border-white/15'
-                          }`}
+                          key={item}
+                          className="flex animate-pulse items-center gap-3 rounded-lg border border-white/8 bg-white/3 p-2.5"
                         >
-                          <div className="h-16 w-12 shrink-0 overflow-hidden rounded-md bg-[#252525]">
-                            {anime.coverImage?.medium ||
-                            anime.coverImage?.large ? (
-                              <img
-                                src={
-                                  anime.coverImage.medium ||
-                                  anime.coverImage.large
-                                }
-                                alt={title}
-                                className="h-full w-full object-cover"
-                                loading="lazy"
-                              />
-                            ) : (
-                              <div className="flex h-full items-center justify-center">
-                                <Film
-                                  size={16}
-                                  className="text-gray-600"
-                                />
-                              </div>
-                            )}
+                          <div className="h-16 w-12 rounded-md bg-white/10" />
+                          <div className="flex-1 space-y-2">
+                            <div className="h-3 w-3/4 rounded bg-white/10" />
+                            <div className="h-2 w-1/2 rounded bg-white/10" />
                           </div>
+                          <div className="h-8 w-16 rounded bg-white/10" />
+                        </div>
+                      ))}
+                    </div>
+                  ) : !searchingAnime && animeSearchResults.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-white/10 px-4 py-7 text-center">
+                      <Search
+                        size={22}
+                        className="mx-auto mb-2 text-gray-600"
+                      />
+                      <p className="text-xs text-gray-400">
+                        No anime found. Try another search.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+                      {animeSearchResults.map((anime) => {
+                        const title = getAnimeTitle(anime)
 
-                          <div className="min-w-0 flex-1">
-                            <h3 className="line-clamp-2 text-xs font-semibold text-white">
-                              {title}
-                            </h3>
+                        const alreadyAdded = animeList.some(
+                          (item) =>
+                            Number(item.anilist_id) === Number(anime.id),
+                        )
 
-                            <div className="mt-1 flex flex-wrap gap-x-2 text-[10px] text-gray-500">
-                              <span>{anime.format || 'Anime'}</span>
-                              <span>{anime.episodes || '?'} episodes</span>
-                              {anime.startDate?.year && (
-                                <span>{anime.startDate.year}</span>
-                              )}
-                            </div>
-                          </div>
+                        const isSelected = selectedAnime.some(
+                          (item) =>
+                            Number(item.id) === Number(anime.id),
+                        )
 
-                          <button
-                            type="button"
-                            onClick={() => toggleAnimeSelection(anime)}
-                            disabled={alreadyAdded || addingAnimeId !== null}
-                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-[10px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                              alreadyAdded
-                                ? 'bg-white/10 text-gray-500'
-                                : isSelected
-                                  ? 'bg-green-600 text-white'
-                                  : 'bg-red-600 text-white hover:bg-red-500'
+                        return (
+                          <div
+                            key={anime.id}
+                            className={`flex items-center gap-3 rounded-lg border p-2.5 transition ${
+                              isSelected
+                                ? 'border-green-500/40 bg-green-500/5'
+                                : 'border-white/8 bg-white/3 hover:border-white/15'
                             }`}
                           >
-                            {alreadyAdded || isSelected ? (
-                              <Check size={12} />
-                            ) : (
-                              <Plus size={12} />
-                            )}
+                            <div className="h-16 w-12 shrink-0 overflow-hidden rounded-md bg-[#252525]">
+                              {getAnimeImage(anime) ? (
+                                <img
+                                  src={getAnimeImage(anime)}
+                                  alt={title}
+                                  className="h-full w-full object-cover"
+                                  loading="lazy"
+                                />
+                              ) : (
+                                <div className="flex h-full items-center justify-center">
+                                  <Film size={16} className="text-gray-600" />
+                                </div>
+                              )}
+                            </div>
 
-                            {alreadyAdded
-                              ? 'Added'
-                              : isSelected
-                                ? 'Selected'
-                                : 'Select'}
-                          </button>
-                        </div>
-                      )
-                    })}
-                  </div>
+                            <div className="min-w-0 flex-1">
+                              <h3 className="line-clamp-2 text-xs font-semibold text-white">
+                                {title}
+                              </h3>
+
+                              <div className="mt-1 flex flex-wrap gap-x-2 text-[10px] text-gray-500">
+                                <span>{anime.format || 'Anime'}</span>
+                                <span>{anime.episodes || '?'} episodes</span>
+                                {anime.startDate?.year && (
+                                  <span>{anime.startDate.year}</span>
+                                )}
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => toggleAnimeSelection(anime)}
+                              disabled={alreadyAdded || addingAnime}
+                              className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-[10px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                                alreadyAdded
+                                  ? 'bg-white/10 text-gray-500'
+                                  : isSelected
+                                    ? 'bg-green-600 text-white'
+                                    : 'bg-red-600 text-white hover:bg-red-500'
+                              }`}
+                            >
+                              {alreadyAdded || isSelected ? (
+                                <Check size={12} />
+                              ) : (
+                                <Plus size={12} />
+                              )}
+
+                              {alreadyAdded
+                                ? 'In Collection'
+                                : isSelected
+                                  ? 'Selected'
+                                  : 'Select'}
+                            </button>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1734,41 +2258,34 @@ function MyCollection() {
                   <p className="text-xs text-gray-400">
                     Type at least 2 letters to find anime.
                   </p>
-                  <p className="mt-1 text-[10px] text-gray-600">
-                    For example: nar, one, demon, attack.
-                  </p>
                 </div>
               )}
 
               <p className="text-[10px] leading-5 text-gray-500">
                 Only the anime you select will be added. Other seasons,
-                movies, OVAs and specials will not be added automatically.
+                movies, OVAs and specials will never be added automatically.
+                Anime already saved in either list will be skipped.
               </p>
 
-              {/* Multiple selection footer */}
               {selectedAnime.length > 0 && (
                 <div className="sticky bottom-0 border-t border-white/10 bg-[#171717] pt-4">
                   <div className="mb-3 flex items-center justify-between gap-3">
                     <div>
                       <p className="text-sm font-bold text-white">
-                        {selectedAnime.length} Anime Selected
+                        {selectedAnime.length} Selected
                       </p>
-
                       <p className="mt-1 text-[10px] text-gray-500">
-                        These anime will be added to{' '}
-                        {franchiseModal.franchiseName ||
-                          newFranchiseName ||
-                          'your new franchise'}.
+                        Only these titles will be added.
                       </p>
                     </div>
 
                     <button
                       type="button"
                       onClick={clearAnimeSelection}
-                      disabled={addingAnimeId !== null}
+                      disabled={addingAnime}
                       className="shrink-0 text-xs font-semibold text-red-400 transition hover:text-red-300 disabled:opacity-50"
                     >
-                      Clear Selection
+                      Clear
                     </button>
                   </div>
 
@@ -1776,18 +2293,15 @@ function MyCollection() {
                     type="button"
                     onClick={() => addAnimeToFranchise(selectedAnime)}
                     disabled={
-                      addingAnimeId !== null ||
+                      addingAnime ||
                       (franchiseModal.type === 'new' &&
                         !newFranchiseName.trim())
                     }
-                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {addingAnimeId !== null ? (
+                    {addingAnime ? (
                       <>
-                        <Loader2
-                          size={16}
-                          className="animate-spin"
-                        />
+                        <Loader2 size={16} className="animate-spin" />
                         Adding Anime...
                       </>
                     ) : (
@@ -1804,7 +2318,7 @@ function MyCollection() {
         </div>
       )}
 
-      {/* Delete Confirmation */}
+      {/* Delete confirmation */}
       {deleteConfirmation && (
         <div
           className="fixed inset-0 z-100 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
@@ -1864,7 +2378,7 @@ function MyCollection() {
                     deletingId !== null ||
                     deletingFranchiseId !== null
                   }
-                  className="flex-1 rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-gray-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                  className="min-h-10 flex-1 rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-gray-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -1876,7 +2390,7 @@ function MyCollection() {
                     deletingId !== null ||
                     deletingFranchiseId !== null
                   }
-                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {deletingId !== null ||
                   deletingFranchiseId !== null ? (

@@ -1,10 +1,9 @@
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import {
   History,
-  Loader2,
   Tv,
   Play,
   ArrowRight,
@@ -14,10 +13,144 @@ import {
   Film,
   X,
   Sparkles,
+  RefreshCw,
 } from 'lucide-react'
 
 import { supabase } from '../supabase'
 import { useAuth } from '../context/useAuth'
+
+function SkeletonBlock({ className = '' }) {
+  return <div className={`watching-skeleton-block ${className}`} />
+}
+
+function WatchingHistorySkeleton() {
+  return (
+    <div className="watching-history-skeleton space-y-5 pb-10 sm:space-y-7 sm:pb-12">
+      <div className="watching-skeleton-surface relative overflow-hidden rounded-2xl border p-4 sm:p-6 lg:p-8">
+        <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
+          <div className="w-full space-y-3">
+            <SkeletonBlock className="h-3 w-36" />
+            <SkeletonBlock className="h-9 w-64 max-w-full sm:h-11 sm:w-80" />
+            <SkeletonBlock className="h-3 w-full max-w-md" />
+            <SkeletonBlock className="h-3 w-3/4 max-w-sm" />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-3">
+            {[1, 2].map((item) => (
+              <div
+                key={item}
+                className="watching-skeleton-surface rounded-xl border p-4 sm:min-w-32"
+              >
+                <SkeletonBlock className="h-7 w-16" />
+                <SkeletonBlock className="mt-3 h-3 w-24" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        {[1, 2, 3].map((item) => (
+          <div
+            key={item}
+            className="watching-skeleton-surface rounded-xl border p-3 sm:p-4"
+          >
+            <SkeletonBlock className="h-3 w-24" />
+            <SkeletonBlock className="mt-4 h-7 w-20" />
+            <SkeletonBlock className="mt-3 h-2 w-full" />
+          </div>
+        ))}
+      </div>
+
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <SkeletonBlock className="h-12 w-full rounded-xl" />
+        <SkeletonBlock className="h-12 w-full rounded-xl sm:w-44" />
+      </div>
+
+      <div className="flex items-center justify-between">
+        <SkeletonBlock className="h-5 w-36" />
+        <SkeletonBlock className="h-4 w-16" />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+        {Array.from({ length: 12 }, (_, index) => (
+          <div
+            key={index}
+            className="watching-skeleton-surface overflow-hidden rounded-xl border"
+          >
+            <SkeletonBlock className="aspect-3/4 w-full rounded-none" />
+
+            <div className="space-y-3 p-2.5 sm:p-3">
+              <SkeletonBlock className="h-4 w-full" />
+              <SkeletonBlock className="h-3 w-2/3" />
+              <SkeletonBlock className="h-2 w-full rounded-full" />
+              <SkeletonBlock className="h-9 w-full rounded-lg" />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <style>{`
+        .watching-history-skeleton {
+          --watching-sk-base: #171923;
+          --watching-sk-highlight: #292d3a;
+          --watching-sk-border: rgba(255,255,255,.08);
+          --watching-sk-surface: #0d0f17;
+        }
+
+        .watching-history-skeleton .watching-skeleton-surface {
+          background: var(--watching-sk-surface);
+          border-color: var(--watching-sk-border);
+        }
+
+        .watching-history-skeleton .watching-skeleton-block {
+          position: relative;
+          overflow: hidden;
+          border-radius: 7px;
+          background: var(--watching-sk-base);
+        }
+
+        .watching-history-skeleton .watching-skeleton-block::after {
+          position: absolute;
+          inset: 0;
+          content: "";
+          transform: translateX(-100%);
+          background: linear-gradient(
+            90deg,
+            transparent,
+            var(--watching-sk-highlight),
+            transparent
+          );
+          animation: watchingHistoryShimmer 1.5s infinite;
+        }
+
+        @keyframes watchingHistoryShimmer {
+          100% { transform: translateX(100%); }
+        }
+
+        html[data-theme="light"] .watching-history-skeleton {
+          --watching-sk-base: #e8ebf1;
+          --watching-sk-highlight: #f8fafc;
+          --watching-sk-border: rgba(15,23,42,.09);
+          --watching-sk-surface: #ffffff;
+        }
+
+        html[data-theme="red"] .watching-history-skeleton {
+          --watching-sk-base: #321116;
+          --watching-sk-highlight: #572027;
+          --watching-sk-border: rgba(248,70,80,.16);
+          --watching-sk-surface: #190b10;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .watching-history-skeleton .watching-skeleton-block::after {
+            animation: none;
+          }
+        }
+      `}</style>
+    </div>
+  )
+}
 
 function WatchingHistory() {
   const { user } = useAuth()
@@ -28,14 +161,16 @@ function WatchingHistory() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [sortBy, setSortBy] = useState('recent')
+  const [retryCount, setRetryCount] = useState(0)
 
   useEffect(() => {
     let isMounted = true
 
-    async function fetchWatchingHistory() {
+    async function loadHistory() {
       if (!user?.id) {
         if (isMounted) {
           setAnimeList([])
+          setError('')
           setLoading(false)
         }
         return
@@ -57,6 +192,7 @@ function WatchingHistory() {
       if (fetchError) {
         console.error('Watching History Error:', fetchError)
         setError('Unable to load your watching history.')
+        setAnimeList([])
       } else {
         setAnimeList(data || [])
       }
@@ -64,22 +200,20 @@ function WatchingHistory() {
       setLoading(false)
     }
 
-    fetchWatchingHistory()
+    loadHistory()
 
     return () => {
       isMounted = false
     }
-  }, [user?.id])
+  }, [user?.id, retryCount])
 
   const totalEpisodesWatched = animeList.reduce(
-    (total, anime) =>
-      total + (Number(anime.episodes_watched) || 0),
+    (total, anime) => total + (Number(anime.episodes_watched) || 0),
     0,
   )
 
   const totalEpisodes = animeList.reduce(
-    (total, anime) =>
-      total + (Number(anime.total_episodes) || 0),
+    (total, anime) => total + (Number(anime.total_episodes) || 0),
     0,
   )
 
@@ -96,35 +230,175 @@ function WatchingHistory() {
       }, 0) / animeList.length
     : 0
 
-  const filteredAnime = animeList
-    .filter((anime) =>
-      anime.title?.toLowerCase().includes(search.toLowerCase()),
+  const filteredAnime = useMemo(() => {
+    return animeList
+      .filter((anime) =>
+        anime.title?.toLowerCase().includes(search.toLowerCase()),
+      )
+      .sort((a, b) => {
+        const watchedA = Number(a.episodes_watched) || 0
+        const watchedB = Number(b.episodes_watched) || 0
+
+        if (sortBy === 'progress') {
+          const progressA = a.total_episodes
+            ? watchedA / a.total_episodes
+            : 0
+
+          const progressB = b.total_episodes
+            ? watchedB / b.total_episodes
+            : 0
+
+          return progressB - progressA
+        }
+
+        if (sortBy === 'title') {
+          return (a.title || '').localeCompare(b.title || '')
+        }
+
+        return new Date(b.created_at || 0) - new Date(a.created_at || 0)
+      })
+  }, [animeList, search, sortBy])
+
+  if (loading) {
+    return (
+      <div className="watching-history-page min-h-full">
+        <WatchingHistorySkeleton />
+      </div>
     )
-    .sort((a, b) => {
-      const watchedA = Number(a.episodes_watched) || 0
-      const watchedB = Number(b.episodes_watched) || 0
-
-      if (sortBy === 'progress') {
-        const progressA = a.total_episodes
-          ? watchedA / a.total_episodes
-          : 0
-
-        const progressB = b.total_episodes
-          ? watchedB / b.total_episodes
-          : 0
-
-        return progressB - progressA
-      }
-
-      if (sortBy === 'title') {
-        return (a.title || '').localeCompare(b.title || '')
-      }
-
-      return new Date(b.created_at || 0) - new Date(a.created_at || 0)
-    })
+  }
 
   return (
-    <div className="min-h-full space-y-5 pb-10 text-white sm:space-y-7 sm:pb-12">
+    <div className="watching-history-page min-h-full space-y-5 pb-10 text-white sm:space-y-7 sm:pb-12">
+      <style>{`
+        .watching-history-page {
+          color: #f8fafc;
+        }
+
+        html[data-theme="light"] .watching-history-page {
+          color: #172033;
+        }
+
+        html[data-theme="light"] .watching-history-page .text-white {
+          color: #172033 !important;
+        }
+
+        html[data-theme="light"] .watching-history-page .text-gray-200 {
+          color: #334155 !important;
+        }
+
+        html[data-theme="light"] .watching-history-page .text-gray-300 {
+          color: #475569 !important;
+        }
+
+        html[data-theme="light"] .watching-history-page .text-gray-400,
+        html[data-theme="light"] .watching-history-page .text-gray-500,
+        html[data-theme="light"] .watching-history-page .text-gray-600 {
+          color: #64748b !important;
+        }
+
+        html[data-theme="light"] .watching-history-page [class*="bg-[#0d0f17]"] {
+          background-color: #ffffff !important;
+        }
+
+        html[data-theme="light"] .watching-history-page [class*="bg-black/30"] {
+          background-color: #f1f5f9 !important;
+        }
+
+        html[data-theme="light"] .watching-history-page [class*="border-white"] {
+          border-color: rgba(15,23,42,.11) !important;
+        }
+
+        html[data-theme="light"] .watching-history-page [class*="bg-white/"] {
+          background-color: rgba(15,23,42,.07) !important;
+        }
+
+        html[data-theme="light"] .watching-history-page input,
+        html[data-theme="light"] .watching-history-page select {
+          color: #172033 !important;
+        }
+
+        html[data-theme="light"] .watching-history-page input::placeholder {
+          color: #94a3b8 !important;
+        }
+
+        html[data-theme="light"] .watching-history-page option {
+          background: #ffffff;
+          color: #172033;
+        }
+
+        html[data-theme="red"] .watching-history-page {
+          color: #fff1f2;
+        }
+
+        html[data-theme="red"] .watching-history-page [class*="bg-[#0d0f17]"] {
+          background-color: #190b10 !important;
+        }
+
+        html[data-theme="red"] .watching-history-page [class*="border-white"] {
+          border-color: rgba(248,70,80,.17) !important;
+        }
+
+        html[data-theme="red"] .watching-history-page [class*="bg-white/"] {
+          background-color: rgba(255,100,110,.10) !important;
+        }
+
+        html[data-theme="red"] .watching-history-page input,
+        html[data-theme="red"] .watching-history-page select {
+          color: #fff1f2 !important;
+        }
+
+        html[data-theme="red"] .watching-history-page option {
+          background: #190b10;
+          color: #fff1f2;
+        }
+
+        /* Theme-aware poster status badge */
+        .watching-history-page .watching-status-badge {
+          background: #dc2626;
+          color: #ffffff;
+          border-color: rgba(248,113,113,.4);
+        }
+
+        html[data-theme="light"] .watching-history-page .watching-status-badge {
+          background: #dc2626 !important;
+          color: #ffffff !important;
+          border-color: rgba(220,38,38,.35) !important;
+        }
+
+        html[data-theme="red"] .watching-history-page .watching-status-badge {
+          background: #991b1b !important;
+          color: #ffffff !important;
+          border-color: rgba(248,113,113,.4) !important;
+        }
+
+        /* Theme-aware Continue Watching button */
+        .watching-history-page .watching-continue-button {
+          background: linear-gradient(135deg, #dc2626, #b91c1c);
+          color: #ffffff;
+        }
+
+        .watching-history-page .watching-continue-button:hover {
+          background: linear-gradient(135deg, #ef4444, #dc2626);
+        }
+
+        html[data-theme="light"] .watching-history-page .watching-continue-button {
+          background: linear-gradient(135deg, #dc2626, #b91c1c) !important;
+          color: #ffffff !important;
+        }
+
+        html[data-theme="light"] .watching-history-page .watching-continue-button:hover {
+          background: linear-gradient(135deg, #ef4444, #dc2626) !important;
+        }
+
+        html[data-theme="red"] .watching-history-page .watching-continue-button {
+          background: linear-gradient(135deg, #b91c1c, #7f1d1d) !important;
+          color: #ffffff !important;
+        }
+
+        html[data-theme="red"] .watching-history-page .watching-continue-button:hover {
+          background: linear-gradient(135deg, #dc2626, #991b1b) !important;
+        }
+      `}</style>
 
       {/* Header */}
       <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#0d0f17] p-4 sm:p-6 lg:p-8">
@@ -235,8 +509,23 @@ function WatchingHistory() {
         </div>
       </div>
 
+      {/* Error */}
+      {error && (
+        <div className="flex flex-col justify-between gap-3 rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400 sm:flex-row sm:items-center">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setRetryCount((count) => count + 1)}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-red-500/20 px-3 py-2 font-semibold transition hover:bg-red-500/10"
+          >
+            <RefreshCw size={14} />
+            Try Again
+          </button>
+        </div>
+      )}
+
       {/* Search and Sorting */}
-      {!loading && animeList.length > 0 && (
+      {animeList.length > 0 && (
         <div className="flex flex-col gap-3 sm:flex-row">
           <div className="flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-white/10 bg-[#0d0f17] px-3 transition focus-within:border-red-500/50 sm:px-4">
             <Search size={18} className="shrink-0 text-gray-500" />
@@ -273,30 +562,8 @@ function WatchingHistory() {
         </div>
       )}
 
-      {/* Error */}
-      {error && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400">
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={() => setError('')}
-            aria-label="Dismiss error"
-            className="shrink-0"
-          >
-            <X size={16} />
-          </button>
-        </div>
-      )}
-
-      {/* Loading */}
-      {loading ? (
-        <div className="flex min-h-64 flex-col items-center justify-center gap-4 rounded-2xl border border-white/10 bg-[#0d0f17]">
-          <Loader2 size={30} className="animate-spin text-red-500" />
-          <p className="text-sm text-gray-400">
-            Loading your watching history...
-          </p>
-        </div>
-      ) : animeList.length === 0 ? (
+      {/* Empty / Results */}
+      {animeList.length === 0 ? (
         <div className="flex min-h-72 flex-col items-center justify-center rounded-2xl border border-white/10 bg-[#0d0f17] px-5 py-10 text-center sm:px-6">
           <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-2xl border border-red-500/20 bg-red-500/10">
             <History size={34} className="text-red-500" />
@@ -339,7 +606,6 @@ function WatchingHistory() {
         </div>
       ) : (
         <>
-          {/* Section Header */}
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2">
               <Sparkles size={17} className="shrink-0 text-red-400" />
@@ -353,16 +619,14 @@ function WatchingHistory() {
             </span>
           </div>
 
-          {/* Anime Grid */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
             {filteredAnime.map((anime) => {
               const watched = Number(anime.episodes_watched) || 0
               const total = Number(anime.total_episodes) || 0
 
-              const progress =
-                total > 0
-                  ? Math.min(100, (watched / total) * 100)
-                  : 0
+              const progress = total > 0
+                ? Math.min(100, (watched / total) * 100)
+                : 0
 
               return (
                 <div
@@ -395,7 +659,7 @@ function WatchingHistory() {
                       {anime.anime_type || 'Anime'}
                     </span>
 
-                    <span className="absolute right-2 top-2 rounded-md border border-red-500/30 bg-red-600/90 px-2 py-1 text-[9px] font-bold text-white shadow-lg sm:right-3 sm:top-3 sm:px-2.5 sm:text-[10px]">
+                    <span className="watching-status-badge absolute right-2 top-2 rounded-md border px-2 py-1 text-[9px] font-bold shadow-lg sm:right-3 sm:top-3 sm:px-2.5 sm:text-[10px]">
                       WATCHING
                     </span>
                   </button>
@@ -435,11 +699,11 @@ function WatchingHistory() {
                       </p>
                     </div>
 
-                    {/* Actions */}
+                    {/* Continue Watching */}
                     <button
                       type="button"
                       onClick={() => navigate(`/anime/${anime.anilist_id}`)}
-                      className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-linear-to-r from-red-600 to-red-700 px-1.5 py-2.5 text-[10px] font-bold text-white transition hover:from-red-500 hover:to-red-600 sm:gap-2 sm:text-xs"
+                      className="watching-continue-button flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg px-1.5 py-2.5 text-[10px] font-bold transition sm:gap-2 sm:text-xs"
                     >
                       <Play size={12} className="shrink-0 fill-current sm:size-3.25" />
                       <span className="truncate">Continue Watching</span>

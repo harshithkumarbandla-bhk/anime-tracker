@@ -9,30 +9,42 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let mounted = true
+    let authEventReceived = false
 
     const getSession = async () => {
-      const { data, error } = await supabase.auth.getSession()
+      try {
+        const { data, error } = await supabase.auth.getSession()
 
-      if (error) {
-        console.error('Session Error:', error.message)
-      }
+        if (error) {
+          console.error('Session Error:', error.message)
+          return
+        }
 
-      if (mounted) {
-        setUser(data?.session?.user ?? null)
-        setLoading(false)
+        // Don't overwrite a newer authentication event.
+        if (mounted && !authEventReceived) {
+          setUser(data?.session?.user ?? null)
+        }
+      } catch (error) {
+        console.error('Unexpected Session Error:', error)
+      } finally {
+        if (mounted) {
+          setLoading(false)
+        }
       }
     }
-
-    getSession()
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
+      authEventReceived = true
+
       if (mounted) {
         setUser(session?.user ?? null)
         setLoading(false)
       }
     })
+
+    getSession()
 
     return () => {
       mounted = false

@@ -60,23 +60,185 @@ function getManualFranchiseId(name, fallbackId) {
   return `manual-${fallbackId}`
 }
 
+/* --------------------------------------------------
+   FULL-PAGE SHIMMER SKELETON
+-------------------------------------------------- */
+
+function WatchlistSkeleton() {
+  return (
+    <div
+      className="watchlist-skeleton min-h-screen space-y-7 pb-12"
+      aria-label="Loading Watchlist"
+      aria-busy="true"
+    >
+      <style>{`
+        .watchlist-skeleton {
+          --ws-base: #191c27;
+          --ws-highlight: rgba(255,255,255,.11);
+          --ws-border: rgba(255,255,255,.08);
+          --ws-surface: #0d0f17;
+          --ws-raised: #08090d;
+        }
+
+        html[data-theme="light"] .watchlist-skeleton {
+          --ws-base: #e5e7eb;
+          --ws-highlight: rgba(255,255,255,.9);
+          --ws-border: rgba(15,23,42,.09);
+          --ws-surface: #ffffff;
+          --ws-raised: #f3f4f6;
+        }
+
+        html[data-theme="red"] .watchlist-skeleton {
+          --ws-base: #351b20;
+          --ws-highlight: rgba(255,110,120,.15);
+          --ws-border: rgba(255,90,100,.15);
+          --ws-surface: #190e12;
+          --ws-raised: #10090c;
+        }
+
+        .watchlist-skeleton .ws-shimmer {
+          position: relative;
+          overflow: hidden;
+          background: var(--ws-base);
+          border-radius: 7px;
+        }
+
+        .watchlist-skeleton .ws-shimmer::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          transform: translateX(-100%);
+          background: linear-gradient(
+            90deg,
+            transparent 0%,
+            var(--ws-highlight) 50%,
+            transparent 100%
+          );
+          animation: watchlistShimmer 1.45s ease-in-out infinite;
+        }
+
+        @keyframes watchlistShimmer {
+          100% {
+            transform: translateX(100%);
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .watchlist-skeleton .ws-shimmer::after {
+            animation: none;
+          }
+        }
+      `}</style>
+
+      {/* Header skeleton */}
+      <section
+        className="relative overflow-hidden rounded-2xl border p-6 sm:p-8"
+        style={{
+          background: 'var(--ws-surface)',
+          borderColor: 'var(--ws-border)',
+        }}
+      >
+        <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1 space-y-4">
+            <div className="ws-shimmer h-3 w-36" />
+            <div className="ws-shimmer h-9 w-64 max-w-full sm:h-11" />
+
+            <div className="space-y-2">
+              <div className="ws-shimmer h-3 w-full max-w-md" />
+              <div className="ws-shimmer h-3 w-4/5 max-w-sm" />
+            </div>
+
+            <div className="ws-shimmer mt-3 h-11 w-36 rounded-lg" />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:w-64">
+            {[1, 2].map((item) => (
+              <div
+                key={item}
+                className="rounded-xl border p-4"
+                style={{
+                  background: 'var(--ws-raised)',
+                  borderColor: 'var(--ws-border)',
+                }}
+              >
+                <div className="ws-shimmer mb-4 h-5 w-5 rounded-md" />
+                <div className="ws-shimmer h-9 w-12" />
+                <div className="ws-shimmer mt-2 h-3 w-20" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Search and actions skeleton */}
+      <section className="space-y-5">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="space-y-2">
+            <div className="ws-shimmer h-6 w-40" />
+            <div className="ws-shimmer h-3 w-56" />
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="ws-shimmer h-11 w-full rounded-lg sm:w-64" />
+            <div className="ws-shimmer h-11 w-full rounded-lg sm:w-40" />
+          </div>
+        </div>
+      </section>
+
+      {/* Collapsed franchise skeletons */}
+      {[1, 2, 3].map((franchise) => (
+        <section
+          key={franchise}
+          className="overflow-hidden rounded-xl border"
+          style={{
+            background: 'var(--ws-surface)',
+            borderColor: 'var(--ws-border)',
+          }}
+        >
+          <div className="flex items-center gap-3 p-4 sm:gap-4 sm:p-5">
+            <div className="ws-shimmer h-24 w-17 shrink-0 rounded-lg sm:h-28 sm:w-20" />
+
+            <div className="min-w-0 flex-1 space-y-3">
+              <div className="ws-shimmer h-3 w-24" />
+              <div className="ws-shimmer h-5 w-3/4 max-w-xs" />
+              <div className="ws-shimmer h-3 w-32" />
+              <div className="ws-shimmer h-1 w-40 max-w-full rounded-full" />
+            </div>
+
+            <div className="flex shrink-0 flex-col items-end gap-2">
+              <div className="ws-shimmer h-8 w-20 rounded-lg sm:w-32" />
+              <div className="ws-shimmer h-8 w-20 rounded-lg" />
+            </div>
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+/* --------------------------------------------------
+   WATCHLIST PAGE
+-------------------------------------------------- */
+
 function Watchlist() {
   const { user } = useAuth()
   const navigate = useNavigate()
 
   const [animeList, setAnimeList] = useState([])
+  const [savedAnimeIds, setSavedAnimeIds] = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
 
   const [updatingId, setUpdatingId] = useState(null)
   const [deletingFranchiseId, setDeletingFranchiseId] = useState(null)
 
+  // Every franchise starts collapsed.
   const [expanded, setExpanded] = useState({})
+
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [deleteConfirmation, setDeleteConfirmation] = useState(null)
 
-  // Add Anime / Create Franchise popup.
   const [franchiseModal, setFranchiseModal] = useState(null)
   const [newFranchiseName, setNewFranchiseName] = useState('')
   const [animeSearch, setAnimeSearch] = useState('')
@@ -84,10 +246,9 @@ function Watchlist() {
   const [searchingAnime, setSearchingAnime] = useState(false)
   const [addingAnimeId, setAddingAnimeId] = useState(null)
 
-  // Multiple anime selection.
   const [selectedAnime, setSelectedAnime] = useState([])
 
-  // Fetch Watchlist only.
+  // Fetch Watchlist and saved anime IDs.
   useEffect(() => {
     let active = true
 
@@ -95,6 +256,7 @@ function Watchlist() {
       if (!user?.id) {
         if (active) {
           setAnimeList([])
+          setSavedAnimeIds([])
           setLoading(false)
         }
         return
@@ -103,22 +265,40 @@ function Watchlist() {
       setLoading(true)
       setError('')
 
-      const { data, error: fetchError } = await supabase
-        .from('anime')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('is_watchlist', true)
-        .order('created_at', { ascending: false })
+      try {
+        const { data, error: fetchError } = await supabase
+          .from('anime')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: false })
 
-      if (!active) return
+        if (!active) return
 
-      if (fetchError) {
-        setError(fetchError.message)
-      } else {
-        setAnimeList(data || [])
+        if (fetchError) {
+          setError(fetchError.message)
+          return
+        }
+
+        const savedAnime = data || []
+
+        setAnimeList(
+          savedAnime.filter((anime) => anime.is_watchlist),
+        )
+
+        setSavedAnimeIds(
+          savedAnime
+            .map((anime) => Number(anime.anilist_id))
+            .filter(Number.isFinite),
+        )
+      } catch (fetchError) {
+        if (active) {
+          setError(
+            fetchError.message || 'Unable to load your Watchlist.',
+          )
+        }
+      } finally {
+        if (active) setLoading(false)
       }
-
-      setLoading(false)
     }
 
     fetchWatchlist()
@@ -134,9 +314,7 @@ function Watchlist() {
 
     const term = animeSearch.trim()
 
-    if (term.length < 2) {
-      return
-    }
+    if (term.length < 2) return
 
     let active = true
 
@@ -162,7 +340,7 @@ function Watchlist() {
         if (!response.ok || result.errors) {
           throw new Error(
             result.errors?.[0]?.message ||
-            'Unable to search AniList right now.',
+              'Unable to search AniList right now.',
           )
         }
 
@@ -173,13 +351,13 @@ function Watchlist() {
         if (!active) return
 
         console.error('AniList search error:', searchError)
-
         setAnimeSearchResults([])
 
         setError(
           searchError.message?.includes('Failed to fetch')
             ? 'Could not connect to AniList. Please check your connection and try again.'
-            : searchError.message || 'Something went wrong while searching.',
+            : searchError.message ||
+                'Something went wrong while searching.',
         )
       } finally {
         if (active) setSearchingAnime(false)
@@ -265,7 +443,6 @@ function Watchlist() {
     OTHER: 9,
   }
 
-  // Select or deselect an anime.
   function toggleAnimeSelection(anime) {
     setSelectedAnime((previous) => {
       const alreadySelected = previous.some(
@@ -336,7 +513,7 @@ function Watchlist() {
     setSelectedAnime([])
   }
 
-  // Add multiple selected anime to one franchise.
+  // Add only the anime explicitly selected by the user.
   async function addAnimeToFranchise(selectedAnimeList) {
     if (
       !user?.id ||
@@ -385,181 +562,188 @@ function Watchlist() {
     setError('')
     setMessage('')
 
-    // Remove duplicate selections.
-    const uniqueSelections = selectedAnimeList.filter(
-      (anime, index, self) =>
-        self.findIndex((item) => item.id === anime.id) === index,
-    )
-
-    // Check against the current local Watchlist.
-    const existingIds = animeList.map(
-      (anime) => Number(anime.anilist_id),
-    )
-
-    const animeToAdd = uniqueSelections.filter(
-      (anime) => !existingIds.includes(Number(anime.id)),
-    )
-
-    if (animeToAdd.length === 0) {
-      setError('All selected anime are already in your Watchlist.')
-      setAddingAnimeId(null)
-      return
-    }
-
-    // Check against the database too.
-    const { data: existingAnime, error: duplicateError } = await supabase
-      .from('anime')
-      .select('anilist_id')
-      .eq('user_id', user.id)
-      .eq('is_watchlist', true)
-      .in(
-        'anilist_id',
-        animeToAdd.map((anime) => anime.id),
+    try {
+      const uniqueSelections = selectedAnimeList.filter(
+        (anime, index, self) =>
+          self.findIndex((item) => item.id === anime.id) === index,
       )
 
-    if (duplicateError) {
-      setError(duplicateError.message)
-      setAddingAnimeId(null)
-      return
-    }
+      const animeToAdd = uniqueSelections.filter(
+        (anime) => !savedAnimeIds.includes(Number(anime.id)),
+      )
 
-    const alreadySavedIds = new Set(
-      (existingAnime || []).map(
-        (anime) => Number(anime.anilist_id),
-      ),
-    )
-
-    const finalSelection = animeToAdd.filter(
-      (anime) => !alreadySavedIds.has(Number(anime.id)),
-    )
-
-    if (finalSelection.length === 0) {
-      setError('All selected anime are already in your Watchlist.')
-      setAddingAnimeId(null)
-      return
-    }
-
-    // Make existing entries use the same franchise ID if necessary.
-    const existingGroupIds = targetGroup
-      ? targetGroup.anime.map((anime) => anime.id)
-      : []
-
-    if (existingGroupIds.length > 0) {
-      const { error: groupUpdateError } = await supabase
-        .from('anime')
-        .update({
-          franchise_id: targetId,
-          franchise_name: targetName,
-        })
-        .in('id', existingGroupIds)
-        .eq('user_id', user.id)
-        .eq('is_watchlist', true)
-
-      if (groupUpdateError) {
-        setError(groupUpdateError.message)
-        setAddingAnimeId(null)
+      if (animeToAdd.length === 0) {
+        setError(
+          'All selected anime are already saved in your Collection or Watchlist.',
+        )
         return
       }
-    }
 
-    // Prepare only the anime explicitly selected by the user.
-    const newAnimeEntries = finalSelection.map((anime) => ({
-      user_id: user.id,
-      anilist_id: anime.id,
-      title:
-        anime.title?.english ||
-        anime.title?.romaji ||
-        anime.title?.native ||
-        'Unknown Anime',
-      image_url:
-        anime.coverImage?.large ||
-        anime.coverImage?.medium ||
-        null,
-      total_episodes: anime.episodes || 0,
-      episodes_watched: 0,
-      status: 'Planning',
-      rating: null,
-      is_favourite: false,
-      is_watchlist: true,
-      anime_type: anime.format || 'Anime',
-      franchise_id: targetId,
-      franchise_name: targetName,
-    }))
+      const { data: existingAnime, error: duplicateError } = await supabase
+        .from('anime')
+        .select('anilist_id')
+        .eq('user_id', user.id)
+        .in('anilist_id', animeToAdd.map((anime) => anime.id))
 
-    // Insert all selected anime together.
-    const { data: insertedAnime, error: insertError } = await supabase
-      .from('anime')
-      .insert(newAnimeEntries)
-      .select()
+      if (duplicateError) {
+        setError(duplicateError.message)
+        return
+      }
 
-    if (insertError) {
-      setError(insertError.message)
+      const alreadySavedIds = new Set(
+        (existingAnime || []).map(
+          (anime) => Number(anime.anilist_id),
+        ),
+      )
+
+      const finalSelection = animeToAdd.filter(
+        (anime) => !alreadySavedIds.has(Number(anime.id)),
+      )
+
+      if (finalSelection.length === 0) {
+        setError(
+          'All selected anime are already saved in your Collection or Watchlist.',
+        )
+        return
+      }
+
+      const existingGroupIds = targetGroup
+        ? targetGroup.anime.map((anime) => anime.id)
+        : []
+
+      if (existingGroupIds.length > 0) {
+        const { error: groupUpdateError } = await supabase
+          .from('anime')
+          .update({
+            franchise_id: targetId,
+            franchise_name: targetName,
+          })
+          .in('id', existingGroupIds)
+          .eq('user_id', user.id)
+          .eq('is_watchlist', true)
+
+        if (groupUpdateError) {
+          setError(groupUpdateError.message)
+          return
+        }
+      }
+
+      const newAnimeEntries = finalSelection.map((anime) => ({
+        user_id: user.id,
+        anilist_id: anime.id,
+        title:
+          anime.title?.english ||
+          anime.title?.romaji ||
+          anime.title?.native ||
+          'Unknown Anime',
+        image_url:
+          anime.coverImage?.large ||
+          anime.coverImage?.medium ||
+          null,
+        total_episodes: anime.episodes || 0,
+        episodes_watched: 0,
+        status: 'Planning',
+        rating: null,
+        is_favourite: false,
+        is_watchlist: true,
+        anime_type: anime.format || 'Anime',
+        franchise_id: targetId,
+        franchise_name: targetName,
+      }))
+
+      const { data: insertedAnime, error: insertError } = await supabase
+        .from('anime')
+        .insert(newAnimeEntries)
+        .select()
+
+      if (insertError) {
+        setError(insertError.message)
+        return
+      }
+
+      setSavedAnimeIds((previous) => [
+        ...previous,
+        ...finalSelection.map((anime) => Number(anime.id)),
+      ])
+
+      setAnimeList((previous) => [
+        ...(insertedAnime || []),
+        ...previous.map((item) =>
+          existingGroupIds.includes(item.id)
+            ? {
+                ...item,
+                franchise_id: targetId,
+                franchise_name: targetName,
+              }
+            : item,
+        ),
+      ])
+
+      setExpanded((previous) => ({
+        ...previous,
+        [targetId]: true,
+      }))
+
+      setMessage(
+        `${insertedAnime.length} anime added to "${targetName}" in your Watchlist.`,
+      )
+
+      setFranchiseModal(null)
+      setAnimeSearch('')
+      setAnimeSearchResults([])
+      setNewFranchiseName('')
+      setSelectedAnime([])
+    } catch (addError) {
+      console.error('Add anime error:', addError)
+      setError(
+        addError.message || 'Unable to add anime. Please try again.',
+      )
+    } finally {
       setAddingAnimeId(null)
-      return
     }
-
-    // Update the interface.
-    setAnimeList((previous) => [
-      ...(insertedAnime || []),
-      ...previous.map((item) =>
-        existingGroupIds.includes(item.id)
-          ? {
-              ...item,
-              franchise_id: targetId,
-              franchise_name: targetName,
-            }
-          : item,
-      ),
-    ])
-
-    setExpanded((previous) => ({
-      ...previous,
-      [targetId]: true,
-    }))
-
-    setMessage(
-      `${insertedAnime.length} anime added to "${targetName}" in your Watchlist.`,
-    )
-
-    setFranchiseModal(null)
-    setAnimeSearch('')
-    setAnimeSearchResults([])
-    setNewFranchiseName('')
-    setSelectedAnime([])
-    setAddingAnimeId(null)
   }
 
   // Move only the selected anime into My Collection.
   async function startWatching(anime) {
-    if (!user?.id || updatingId !== null || deletingFranchiseId !== null) return
+    if (
+      !user?.id ||
+      updatingId !== null ||
+      deletingFranchiseId !== null
+    ) return
 
     setUpdatingId(anime.id)
     setError('')
     setMessage('')
 
-    const { error: updateError } = await supabase
-      .from('anime')
-      .update({
-        status: 'Watching',
-        is_watchlist: false,
-      })
-      .eq('id', anime.id)
-      .eq('user_id', user.id)
-      .eq('is_watchlist', true)
+    try {
+      const { error: updateError } = await supabase
+        .from('anime')
+        .update({
+          status: 'Watching',
+          is_watchlist: false,
+        })
+        .eq('id', anime.id)
+        .eq('user_id', user.id)
+        .eq('is_watchlist', true)
 
-    if (updateError) {
-      setError(updateError.message)
-    } else {
-      setAnimeList((previous) =>
-        previous.filter((item) => item.id !== anime.id),
-      )
+      if (updateError) {
+        setError(updateError.message)
+      } else {
+        setAnimeList((previous) =>
+          previous.filter((item) => item.id !== anime.id),
+        )
 
-      setMessage(
-        `${anime.title} moved to My Collection as Currently Watching. Other franchise titles remain in your Watchlist.`,
+        setMessage(
+          `${anime.title} moved to My Collection as Currently Watching. Other franchise titles remain in your Watchlist.`,
+        )
+      }
+    } catch (updateError) {
+      setError(
+        updateError.message || 'Unable to move anime to My Collection.',
       )
+    } finally {
+      setUpdatingId(null)
     }
-
-    setUpdatingId(null)
   }
 
   function removeAnime(anime) {
@@ -610,82 +794,111 @@ function Watchlist() {
     setError('')
     setMessage('')
 
-    if (confirmation.type === 'anime') {
-      const anime = confirmation.anime
+    try {
+      if (confirmation.type === 'anime') {
+        const anime = confirmation.anime
 
-      setUpdatingId(anime.id)
+        setUpdatingId(anime.id)
 
-      const { error: deleteError } = await supabase
-        .from('anime')
-        .delete()
-        .eq('id', anime.id)
-        .eq('user_id', user.id)
-        .eq('is_watchlist', true)
+        const { error: deleteError } = await supabase
+          .from('anime')
+          .delete()
+          .eq('id', anime.id)
+          .eq('user_id', user.id)
+          .eq('is_watchlist', true)
 
-      if (deleteError) {
-        setError(deleteError.message)
-      } else {
-        setAnimeList((previous) =>
-          previous.filter((item) => item.id !== anime.id),
-        )
+        if (deleteError) {
+          setError(deleteError.message)
+        } else {
+          setAnimeList((previous) =>
+            previous.filter((item) => item.id !== anime.id),
+          )
 
-        setMessage(`${anime.title} removed from your Watchlist.`)
+          setSavedAnimeIds((previous) =>
+            previous.filter(
+              (id) => id !== Number(anime.anilist_id),
+            ),
+          )
+
+          setMessage(`${anime.title} removed from your Watchlist.`)
+        }
+
+        setUpdatingId(null)
       }
 
-      setUpdatingId(null)
-    }
+      if (confirmation.type === 'franchise') {
+        const {
+          franchiseId,
+          animeIds,
+          franchiseName,
+          count,
+          groupKey,
+        } = confirmation
 
-    if (confirmation.type === 'franchise') {
-      const {
-        franchiseId,
-        animeIds,
-        franchiseName,
-        count,
-        groupKey,
-      } = confirmation
+        setDeletingFranchiseId(groupKey)
 
-      setDeletingFranchiseId(groupKey)
+        let deleteQuery = supabase
+          .from('anime')
+          .delete()
+          .eq('user_id', user.id)
+          .eq('is_watchlist', true)
 
-      let deleteQuery = supabase
-        .from('anime')
-        .delete()
-        .eq('user_id', user.id)
-        .eq('is_watchlist', true)
+        if (franchiseId) {
+          deleteQuery = deleteQuery.eq('franchise_id', franchiseId)
+        } else {
+          deleteQuery = deleteQuery.in('id', animeIds)
+        }
 
-      if (franchiseId) {
-        deleteQuery = deleteQuery.eq('franchise_id', franchiseId)
-      } else {
-        deleteQuery = deleteQuery.in('id', animeIds)
-      }
+        const { error: deleteError } = await deleteQuery
 
-      const { error: deleteError } = await deleteQuery
-
-      if (deleteError) {
-        setError(deleteError.message)
-      } else {
-        setAnimeList((previous) =>
-          previous.filter((item) =>
+        if (deleteError) {
+          setError(deleteError.message)
+        } else {
+          const deletedAnime = animeList.filter((item) =>
             franchiseId
-              ? item.franchise_id !== franchiseId
-              : !animeIds.includes(item.id),
-          ),
-        )
+              ? item.franchise_id === franchiseId
+              : animeIds.includes(item.id),
+          )
 
-        setExpanded((previous) => {
-          const next = { ...previous }
-          delete next[groupKey]
-          return next
-        })
+          const deletedAnilistIds = new Set(
+            deletedAnime.map((item) => Number(item.anilist_id)),
+          )
 
-        setMessage(
-          `${count} ${count === 1 ? 'anime' : 'anime entries'} from "${franchiseName}" removed from your Watchlist.`,
-        )
+          setAnimeList((previous) =>
+            previous.filter((item) =>
+              franchiseId
+                ? item.franchise_id !== franchiseId
+                : !animeIds.includes(item.id),
+            ),
+          )
+
+          setSavedAnimeIds((previous) =>
+            previous.filter((id) => !deletedAnilistIds.has(id)),
+          )
+
+          setExpanded((previous) => {
+            const next = { ...previous }
+            delete next[groupKey]
+            return next
+          })
+
+          setMessage(
+            `${count} ${count === 1 ? 'anime' : 'anime entries'} from "${franchiseName}" removed from your Watchlist.`,
+          )
+        }
+
+        setDeletingFranchiseId(null)
       }
-
+    } catch (deleteError) {
+      console.error('Delete anime error:', deleteError)
+      setError(
+        deleteError.message || 'Unable to delete anime. Please try again.',
+      )
+      setUpdatingId(null)
       setDeletingFranchiseId(null)
+    } finally {
+      setDeleteConfirmation(null)
     }
-
-    setDeleteConfirmation(null)
   }
 
   function toggleFranchise(key) {
@@ -693,6 +906,15 @@ function Watchlist() {
       ...previous,
       [key]: !previous[key],
     }))
+  }
+
+  // Render only the skeleton during loading.
+  if (loading) {
+    return (
+      <div className="watchlist-page min-h-screen pb-12">
+        <WatchlistSkeleton />
+      </div>
+    )
   }
 
   return (
@@ -778,55 +1000,48 @@ function Watchlist() {
       )}
 
       {/* Search and Franchise Creation */}
-      {!loading && (
-        <section className="space-y-5">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-            <div>
-              <h2 className="text-xl font-bold">
-                Your <span className="text-[#e50914]">Watchlist</span>
-              </h2>
-              <p className="mt-1 text-xs text-gray-500">
-                Manage your planned anime and franchises.
-              </p>
-            </div>
-
-            <div className="flex flex-col gap-2 sm:flex-row">
-              {animeList.length > 0 && (
-                <div className="relative w-full sm:max-w-sm">
-                  <Search
-                    size={17}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
-                  />
-                  <input
-                    type="text"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Search anime or franchise..."
-                    className="watchlist-input w-full rounded-lg border border-white/10 bg-[#191c27] py-3 pl-10 pr-4 text-sm text-white outline-none transition placeholder:text-gray-500 focus:border-[#e50914]"
-                  />
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={openCreateFranchiseModal}
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#e50914] px-4 py-3 text-xs font-bold text-white transition hover:bg-[#c90711]"
-              >
-                <Plus size={15} />
-                Create Franchise
-              </button>
-            </div>
+      <section className="space-y-5">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-xl font-bold">
+              Your <span className="text-[#e50914]">Watchlist</span>
+            </h2>
+            <p className="mt-1 text-xs text-gray-500">
+              Manage your planned anime and franchises.
+            </p>
           </div>
-        </section>
-      )}
 
-      {/* Loading and Content */}
-      {loading ? (
-        <div className="flex min-h-64 items-center justify-center gap-3 text-gray-400">
-          <Loader2 size={22} className="animate-spin text-[#e50914]" />
-          <span className="text-sm">Loading your watchlist...</span>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {animeList.length > 0 && (
+              <div className="relative w-full sm:max-w-sm">
+                <Search
+                  size={17}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
+                />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search anime or franchise..."
+                  className="watchlist-input w-full rounded-lg border border-white/10 bg-[#191c27] py-3 pl-10 pr-4 text-sm text-white outline-none transition placeholder:text-gray-500 focus:border-[#e50914]"
+                />
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={openCreateFranchiseModal}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#e50914] px-4 py-3 text-xs font-bold text-white transition hover:bg-[#c90711]"
+            >
+              <Plus size={15} />
+              Create Franchise
+            </button>
+          </div>
         </div>
-      ) : animeList.length === 0 ? (
+      </section>
+
+      {/* Content */}
+      {animeList.length === 0 ? (
         <div className="watchlist-surface flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-[#0d0f17] px-5 text-center">
           <div className="mb-5 rounded-2xl border border-red-500/20 bg-red-500/10 p-5">
             <Bookmark size={32} className="text-[#e50914]" />
@@ -869,7 +1084,8 @@ function Watchlist() {
       ) : (
         <div className="space-y-5">
           {filteredFranchises.map((group) => {
-            const isExpanded = expanded[group.key] !== false
+            // All franchises are collapsed unless explicitly opened.
+            const isExpanded = expanded[group.key] === true
 
             const sortedAnime = [...group.anime].sort((a, b) => (
               (relationOrder[a.relation_type] ?? 10) -
@@ -931,7 +1147,6 @@ function Watchlist() {
                       </div>
                     </div>
 
-                    {/* Franchise Actions */}
                     <div className="flex shrink-0 flex-col items-end gap-2">
                       <button
                         type="button"
@@ -955,11 +1170,13 @@ function Watchlist() {
                       <button
                         type="button"
                         onClick={() => toggleFranchise(group.key)}
+                        aria-expanded={isExpanded}
                         className="watchlist-inner flex items-center gap-2 rounded-lg border border-white/10 bg-[#191c27] px-3 py-2 text-xs font-semibold text-gray-300 transition hover:border-red-500/40 hover:text-white"
                       >
                         <span className="hidden sm:inline">
                           {isExpanded ? 'Collapse' : 'Expand'}
                         </span>
+
                         {isExpanded ? (
                           <ChevronDown size={17} />
                         ) : (
@@ -1106,11 +1323,12 @@ function Watchlist() {
       )}
 
       {/* Footer */}
-      {!loading && animeList.length > 0 && (
+      {animeList.length > 0 && (
         <div className="watchlist-surface flex items-center gap-3 rounded-xl border border-white/5 bg-[#0d0f17] px-4 py-4">
           <div className="rounded-lg bg-red-500/10 p-2">
             <Layers3 size={17} className="text-[#e50914]" />
           </div>
+
           <p className="text-xs leading-5 text-gray-500">
             Your franchises are organised using their saved information.
             Starting an anime moves only that individual title into My
@@ -1132,7 +1350,6 @@ function Watchlist() {
             className="max-h-[90vh] w-full max-w-xl animate-[deletePopup_0.25s_ease-out] overflow-hidden rounded-2xl border border-white/10 bg-[#171717] shadow-2xl shadow-black/60"
             onClick={(event) => event.stopPropagation()}
           >
-            {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-white/8 p-5">
               <div>
                 <div className="mb-1 flex items-center gap-2 text-red-400">
@@ -1170,8 +1387,6 @@ function Watchlist() {
             </div>
 
             <div className="max-h-[calc(90vh-90px)] space-y-4 overflow-y-auto p-5">
-
-              {/* New Franchise Name */}
               {franchiseModal.type === 'new' && (
                 <div>
                   <label
@@ -1293,9 +1508,8 @@ function Watchlist() {
                         anime.title?.native ||
                         'Unknown Anime'
 
-                      const alreadyAdded = animeList.some(
-                        (item) =>
-                          Number(item.anilist_id) === Number(anime.id),
+                      const alreadyAdded = savedAnimeIds.includes(
+                        Number(anime.id),
                       )
 
                       const isSelected = selectedAnime.some(
@@ -1311,7 +1525,6 @@ function Watchlist() {
                               : 'border-white/8 bg-white/3 hover:border-white/15'
                           }`}
                         >
-                          {/* Anime Poster */}
                           <div className="h-16 w-12 shrink-0 overflow-hidden rounded-md bg-[#252525]">
                             {anime.coverImage?.medium ||
                             anime.coverImage?.large ? (
@@ -1334,7 +1547,6 @@ function Watchlist() {
                             )}
                           </div>
 
-                          {/* Anime Information */}
                           <div className="min-w-0 flex-1">
                             <h3 className="line-clamp-2 text-xs font-semibold text-white">
                               {title}
@@ -1350,7 +1562,6 @@ function Watchlist() {
                             </div>
                           </div>
 
-                          {/* Selection Button */}
                           <button
                             type="button"
                             onClick={() => toggleAnimeSelection(anime)}
@@ -1444,10 +1655,7 @@ function Watchlist() {
                   >
                     {addingAnimeId !== null ? (
                       <>
-                        <Loader2
-                          size={16}
-                          className="animate-spin"
-                        />
+                        <Loader2 size={16} className="animate-spin" />
                         Adding Anime...
                       </>
                     ) : (

@@ -11,8 +11,11 @@ import {
   Film,
   ExternalLink,
   Bookmark,
-  Library,
   Check,
+  Plus,
+  X,
+  FolderOpen,
+  Trophy,
 } from 'lucide-react'
 
 import { supabase } from '../supabase'
@@ -177,8 +180,6 @@ function formatRelation(relation) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
-// Fetch connected anime from AniList.
-// This function only retrieves information. It never saves anime.
 async function fetchFranchiseEntries(anime) {
   const entries = new Map()
   const visited = new Set([anime.id])
@@ -202,9 +203,10 @@ async function fetchFranchiseEntries(anime) {
     const batchIds = new Set()
 
     for (const item of queue) {
-      if (!item?.id) continue
-      if (visited.has(item.id)) continue
-      if (batchIds.has(item.id)) continue
+      if (!item?.id || visited.has(item.id) || batchIds.has(item.id)) {
+        continue
+      }
+
       if (entries.size + currentBatch.length >= 40) break
 
       visited.add(item.id)
@@ -214,9 +216,7 @@ async function fetchFranchiseEntries(anime) {
 
     if (currentBatch.length === 0) break
 
-    currentBatch.forEach((item) => {
-      entries.set(item.id, item)
-    })
+    currentBatch.forEach((item) => entries.set(item.id, item))
 
     if (depth >= 2) break
 
@@ -276,7 +276,6 @@ async function fetchFranchiseEntries(anime) {
   return Array.from(entries.values())
 }
 
-// Determine franchise metadata without saving sibling anime.
 function getFranchiseInfo(anime, entries) {
   if (!anime) {
     return {
@@ -298,7 +297,6 @@ function getFranchiseInfo(anime, entries) {
         const yearB = b.startDate?.year || b.seasonYear || Infinity
 
         if (yearA !== yearB) return yearA - yearB
-
         return a.id - b.id
       })[0]
     : anime
@@ -312,6 +310,364 @@ function getFranchiseInfo(anime, entries) {
         : entries.find((entry) => entry.id === anime.id)?.relationType || 'RELATED',
   }
 }
+
+/* ---------------- THEME STYLES ---------------- */
+
+function AnimeDetailsStyles() {
+  return (
+    <style>{`
+      .anime-details-page {
+        --ad-surface: #0e0f14;
+        --ad-raised: #17181f;
+        --ad-border: rgba(255,255,255,.09);
+        --ad-text: #f4f4f5;
+        --ad-muted: #a1a1aa;
+        --ad-subtle: #71717a;
+        --ad-soft: rgba(255,255,255,.045);
+        --ad-accent: #ff303a;
+        --ad-accent-soft: rgba(229,9,20,.11);
+        --ad-skeleton: #24252d;
+        --ad-highlight: #383943;
+        color: var(--ad-text);
+      }
+
+      html[data-theme="light"] .anime-details-page {
+        --ad-surface: #ffffff;
+        --ad-raised: #f0f1f4;
+        --ad-border: rgba(15,23,42,.11);
+        --ad-text: #18181b;
+        --ad-muted: #52525b;
+        --ad-subtle: #71717a;
+        --ad-soft: rgba(15,23,42,.045);
+        --ad-accent: #dc1825;
+        --ad-accent-soft: rgba(220,24,37,.08);
+        --ad-skeleton: #e4e5e9;
+        --ad-highlight: #f5f5f7;
+      }
+
+      html[data-theme="red"] .anime-details-page {
+        --ad-surface: #210d10;
+        --ad-raised: #2b1115;
+        --ad-border: rgba(255,110,110,.15);
+        --ad-text: #fff1f1;
+        --ad-muted: #d0a6a8;
+        --ad-subtle: #a77e81;
+        --ad-soft: rgba(255,100,100,.055);
+        --ad-accent: #ff4651;
+        --ad-accent-soft: rgba(255,50,65,.13);
+        --ad-skeleton: #391a1e;
+        --ad-highlight: #54252b;
+      }
+
+      .ad-surface { background: var(--ad-surface); border-color: var(--ad-border); }
+      .ad-raised { background: var(--ad-raised); }
+      .ad-text { color: var(--ad-text); }
+      .ad-muted { color: var(--ad-muted); }
+      .ad-subtle { color: var(--ad-subtle); }
+      .ad-border { border-color: var(--ad-border); }
+      .ad-soft { background: var(--ad-soft); }
+
+      .ad-skeleton {
+        position: relative;
+        overflow: hidden;
+        background: var(--ad-skeleton);
+        border-radius: 8px;
+      }
+
+      .ad-skeleton::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        transform: translateX(-100%);
+        background: linear-gradient(90deg, transparent, var(--ad-highlight), transparent);
+        animation: adShimmer 1.5s infinite;
+      }
+
+      @keyframes adShimmer {
+        100% { transform: translateX(100%); }
+      }
+
+      .ad-hero {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        background: var(--ad-surface);
+      }
+
+      .ad-hero-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: linear-gradient(90deg, rgba(8,9,13,.96), rgba(8,9,13,.82) 55%, rgba(8,9,13,.56));
+      }
+
+      html[data-theme="light"] .ad-hero-overlay {
+        background: linear-gradient(90deg, rgba(255,255,255,.97), rgba(255,255,255,.91) 55%, rgba(255,255,255,.77));
+      }
+
+      html[data-theme="red"] .ad-hero-overlay {
+        background: linear-gradient(90deg, rgba(22,8,9,.97), rgba(22,8,9,.88) 55%, rgba(22,8,9,.68));
+      }
+
+      .ad-primary-button {
+        background: linear-gradient(110deg, #e50914, #a5000a);
+        color: white;
+      }
+
+      .ad-primary-button:hover { filter: brightness(1.12); }
+      .ad-card { background: var(--ad-soft); border: 1px solid var(--ad-border); }
+      .ad-card:hover { border-color: var(--ad-accent); }
+      .ad-tag { color: var(--ad-accent); background: var(--ad-accent-soft); border: 1px solid var(--ad-border); }
+
+      .ad-modal-backdrop {
+        background: rgba(0,0,0,.72);
+        backdrop-filter: blur(8px);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .ad-skeleton::after { animation: none; }
+      }
+    `}</style>
+  )
+}
+
+/* ---------------- SKELETON ---------------- */
+
+function SkeletonBlock({ className = '' }) {
+  return <div className={`ad-skeleton ${className}`} />
+}
+
+function AnimeDetailsSkeleton() {
+  return (
+    <div className="anime-details-page min-w-0 space-y-5 pb-10 sm:space-y-7">
+      <AnimeDetailsStyles />
+
+      <SkeletonBlock className="h-10 w-24 rounded-lg" />
+
+      <section className="ad-surface overflow-hidden rounded-2xl border p-4 sm:p-7 md:p-9">
+        <div className="grid gap-5 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-6">
+          <SkeletonBlock className="mx-auto aspect-3/4 w-36 rounded-xl sm:mx-0 sm:w-full" />
+
+          <div className="flex min-w-0 flex-col justify-center gap-4">
+            <div className="flex gap-2">
+              <SkeletonBlock className="h-6 w-20" />
+              <SkeletonBlock className="h-6 w-14" />
+              <SkeletonBlock className="h-6 w-16" />
+            </div>
+            <SkeletonBlock className="h-9 w-4/5 max-w-lg" />
+            <SkeletonBlock className="h-4 w-2/3 max-w-sm" />
+            <SkeletonBlock className="h-4 w-1/2 max-w-xs" />
+            <div className="flex flex-wrap gap-3">
+              <SkeletonBlock className="h-5 w-20" />
+              <SkeletonBlock className="h-5 w-24" />
+              <SkeletonBlock className="h-5 w-24" />
+            </div>
+            <SkeletonBlock className="h-9 w-44 rounded-lg" />
+            <div className="grid gap-2 sm:flex sm:flex-wrap">
+              <SkeletonBlock className="h-11 w-full rounded-lg sm:w-48" />
+              <SkeletonBlock className="h-11 w-full rounded-lg sm:w-48" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="ad-surface overflow-hidden rounded-2xl border">
+        <div className="flex items-center gap-3 border-b ad-border px-4 py-4 sm:px-5">
+          <SkeletonBlock className="h-10 w-10 shrink-0 rounded-lg" />
+          <div className="flex-1 space-y-2">
+            <SkeletonBlock className="h-4 w-44 max-w-full" />
+            <SkeletonBlock className="h-3 w-64 max-w-full" />
+          </div>
+          <SkeletonBlock className="h-6 w-16 rounded-md" />
+        </div>
+        <div className="grid grid-cols-2 gap-3 p-3 sm:grid-cols-3 sm:p-4 md:grid-cols-4 lg:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, index) => (
+            <div key={index} className="ad-card overflow-hidden rounded-xl p-2">
+              <SkeletonBlock className="aspect-3/4 w-full rounded-lg" />
+              <SkeletonBlock className="mt-3 h-4 w-4/5" />
+              <SkeletonBlock className="mt-2 h-3 w-1/2" />
+              <SkeletonBlock className="mt-3 h-9 w-full rounded-lg" />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="ad-surface rounded-2xl border p-4 sm:p-5">
+        <SkeletonBlock className="mb-5 h-5 w-24" />
+        <div className="flex flex-wrap gap-2">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <SkeletonBlock key={index} className="h-8 w-20 rounded-full" />
+          ))}
+        </div>
+      </section>
+
+      <section className="ad-surface rounded-2xl border p-4 sm:p-5">
+        <SkeletonBlock className="mb-5 h-5 w-28" />
+        <div className="space-y-3">
+          <SkeletonBlock className="h-3 w-full" />
+          <SkeletonBlock className="h-3 w-full" />
+          <SkeletonBlock className="h-3 w-11/12" />
+          <SkeletonBlock className="h-3 w-4/5" />
+        </div>
+      </section>
+
+      <section className="ad-surface rounded-2xl border p-4 sm:p-5">
+        <SkeletonBlock className="mb-6 h-5 w-40" />
+        <div className="grid grid-cols-2 gap-x-5 gap-y-7 sm:grid-cols-3 lg:grid-cols-4">
+          {Array.from({ length: 12 }).map((_, index) => (
+            <div key={index} className="space-y-2">
+              <SkeletonBlock className="h-3 w-16" />
+              <SkeletonBlock className="h-4 w-28 max-w-full" />
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+/* ---------------- FRANCHISE MODAL ---------------- */
+
+function AddToFranchiseModal({
+  open,
+  onClose,
+  franchises,
+  franchisesLoading,
+  newFranchiseName,
+  setNewFranchiseName,
+  onSelectFranchise,
+  onCreateFranchise,
+  saving,
+}) {
+  if (!open) return null
+
+  return (
+    <div
+      className="ad-modal-backdrop fixed inset-0 z-100 flex items-center justify-center overflow-y-auto p-3 sm:p-5"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !saving) onClose()
+      }}
+    >
+      <div className="ad-surface my-auto w-full max-w-lg overflow-hidden rounded-2xl border shadow-2xl">
+        <div className="flex items-center justify-between border-b ad-border px-4 py-4 sm:px-5">
+          <div className="flex items-center gap-3">
+            <div className="ad-tag flex h-10 w-10 items-center justify-center rounded-xl">
+              <FolderOpen size={19} />
+            </div>
+            <div>
+              <h2 className="ad-text text-sm font-bold">Add to Franchise</h2>
+              <p className="ad-subtle mt-1 text-[11px]">
+                Choose a Watchlist franchise or create one.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="ad-soft ad-muted flex h-9 w-9 items-center justify-center rounded-lg transition hover:text-red-500 disabled:opacity-50"
+            aria-label="Close modal"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="max-h-[65vh] space-y-5 overflow-y-auto p-4 sm:p-5">
+          <div>
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="ad-text text-xs font-bold">Existing franchises</h3>
+              <span className="ad-subtle text-[10px]">
+                {franchises.length} available
+              </span>
+            </div>
+
+            {franchisesLoading ? (
+              <div className="space-y-2">
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <div key={index} className="ad-card flex items-center gap-3 rounded-xl p-3">
+                    <SkeletonBlock className="h-10 w-10 rounded-lg" />
+                    <div className="flex-1 space-y-2">
+                      <SkeletonBlock className="h-3 w-2/3" />
+                      <SkeletonBlock className="h-2.5 w-1/3" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : franchises.length > 0 ? (
+              <div className="space-y-2">
+                {franchises.map((franchise) => (
+                  <button
+                    key={franchise.key}
+                    type="button"
+                    onClick={() => onSelectFranchise(franchise)}
+                    disabled={saving}
+                    className="ad-card flex w-full items-center gap-3 rounded-xl p-3 text-left transition hover:border-red-500/50 disabled:opacity-50"
+                  >
+                    <div className="ad-tag flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
+                      <Film size={17} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="ad-text truncate text-xs font-bold">
+                        {franchise.name}
+                      </p>
+                      <p className="ad-subtle mt-1 text-[10px]">
+                        {franchise.count} {franchise.count === 1 ? 'anime' : 'anime entries'} in Watchlist
+                      </p>
+                    </div>
+                    <span className="ad-muted text-xs">Select</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="ad-soft rounded-xl border ad-border px-4 py-6 text-center">
+                <FolderOpen size={25} className="ad-subtle mx-auto" />
+                <p className="ad-text mt-2 text-xs font-semibold">
+                  No existing Watchlist franchises
+                </p>
+                <p className="ad-subtle mt-1 text-[10px]">
+                  Create a new franchise below.
+                </p>
+              </div>
+            )}
+          </div>
+
+          <div className="border-t ad-border pt-5">
+            <h3 className="ad-text mb-3 text-xs font-bold">Create a new franchise</h3>
+
+            <input
+              type="text"
+              value={newFranchiseName}
+              onChange={(event) => setNewFranchiseName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !saving) onCreateFranchise()
+              }}
+              placeholder="Enter franchise name..."
+              maxLength={100}
+              className="ad-soft ad-text w-full rounded-lg border ad-border px-3 py-3 text-xs outline-none transition placeholder:text-(--ad-subtle) focus:border-red-500/50"
+            />
+
+            <button
+              type="button"
+              onClick={onCreateFranchise}
+              disabled={saving || !newFranchiseName.trim()}
+              className="ad-primary-button mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : (
+                <Plus size={15} />
+              )}
+              Create Franchise & Add Anime
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ---------------- MAIN PAGE ---------------- */
 
 function AnimeDetails() {
   const { id } = useParams()
@@ -328,17 +684,32 @@ function AnimeDetails() {
   const [saving, setSaving] = useState(false)
   const [savingAction, setSavingAction] = useState('')
 
-  const [currentEntry, setCurrentEntry] = useState(null)
-  const [checkingEntry, setCheckingEntry] = useState(false)
+  const [currentEntryData, setCurrentEntryData] = useState(null)
+  const [relatedSavedData, setRelatedSavedData] = useState(null)
 
-  const [relatedSaved, setRelatedSaved] = useState({})
   const [relatedSavingId, setRelatedSavingId] = useState(null)
-
-  // Store franchise results together with the anime ID.
   const [franchiseData, setFranchiseData] = useState(null)
 
   const [message, setMessage] = useState('')
   const [messageType, setMessageType] = useState('success')
+
+  const [franchiseModalOpen, setFranchiseModalOpen] = useState(false)
+  const [franchiseOptions, setFranchiseOptions] = useState([])
+  const [franchisesLoading, setFranchisesLoading] = useState(true)
+  const [newFranchiseName, setNewFranchiseName] = useState('')
+
+  const currentAnimeReady = anime?.id === animeId
+
+  const currentEntryReady =
+    !user?.id ||
+    (
+      currentEntryData?.animeId === animeId &&
+      currentEntryData?.userId === user.id
+    )
+
+  const currentEntry = currentEntryReady && user?.id
+    ? currentEntryData?.data || null
+    : null
 
   // Fetch main anime details.
   useEffect(() => {
@@ -368,8 +739,7 @@ function AnimeDetails() {
 
         if (!response.ok || result.errors) {
           throw new Error(
-            result.errors?.[0]?.message ||
-              'Unable to load anime details.',
+            result.errors?.[0]?.message || 'Unable to load anime details.',
           )
         }
 
@@ -398,7 +768,7 @@ function AnimeDetails() {
 
   // Load all connected franchise entries.
   useEffect(() => {
-    if (!anime?.id) return
+    if (!currentAnimeReady || !anime?.id) return
 
     let active = true
 
@@ -416,10 +786,7 @@ function AnimeDetails() {
         console.error('Franchise Loading Error:', err)
 
         const directEntries = [
-          {
-            ...anime,
-            relationType: 'MAIN',
-          },
+          { ...anime, relationType: 'MAIN' },
           ...(anime.relations?.edges || [])
             .filter((edge) => edge.node?.type === 'ANIME')
             .map((edge) => ({
@@ -430,10 +797,7 @@ function AnimeDetails() {
 
         if (active) {
           const unique = new Map()
-
-          directEntries.forEach((entry) => {
-            unique.set(entry.id, entry)
-          })
+          directEntries.forEach((entry) => unique.set(entry.id, entry))
 
           setFranchiseData({
             animeId: anime.id,
@@ -448,25 +812,17 @@ function AnimeDetails() {
     return () => {
       active = false
     }
-  }, [anime])
+  }, [anime, currentAnimeReady])
 
-  // FIXED: Only read franchiseData.entries when both
-  // franchiseData and the current anime actually exist.
   const franchiseEntries = useMemo(() => {
-    if (
-      anime?.id &&
-      franchiseData?.animeId === anime.id
-    ) {
+    if (anime?.id && franchiseData?.animeId === anime.id) {
       return franchiseData.entries || []
     }
 
-    if (!anime) return []
+    if (!anime || !currentAnimeReady) return []
 
     return [
-      {
-        ...anime,
-        relationType: 'MAIN',
-      },
+      { ...anime, relationType: 'MAIN' },
       ...(anime.relations?.edges || [])
         .filter((edge) => edge.node?.type === 'ANIME')
         .map((edge) => ({
@@ -474,10 +830,12 @@ function AnimeDetails() {
           relationType: edge.relationType,
         })),
     ]
-  }, [franchiseData, anime])
+  }, [franchiseData, anime, currentAnimeReady])
 
   const franchiseLoading = Boolean(
-    anime?.id && franchiseData?.animeId !== anime.id,
+    currentAnimeReady &&
+    anime?.id &&
+    franchiseData?.animeId !== anime.id,
   )
 
   // Check whether the main anime is saved.
@@ -485,15 +843,11 @@ function AnimeDetails() {
     let active = true
 
     async function checkSavedAnime() {
-      if (!anime?.id || !user?.id) {
-        return
-      }
-
-      setCheckingEntry(true)
+      if (!currentAnimeReady || !anime?.id || !user?.id) return
 
       const { data, error: lookupError } = await supabase
         .from('anime')
-        .select('id, is_watchlist, status')
+        .select('id, is_watchlist, status, franchise_id, franchise_name')
         .eq('user_id', user.id)
         .eq('anilist_id', anime.id)
         .maybeSingle()
@@ -502,11 +856,19 @@ function AnimeDetails() {
 
       if (lookupError) {
         console.error('Anime Check Error:', lookupError)
-      } else {
-        setCurrentEntry(data || null)
+        setCurrentEntryData({
+          animeId: anime.id,
+          userId: user.id,
+          data: null,
+        })
+        return
       }
 
-      setCheckingEntry(false)
+      setCurrentEntryData({
+        animeId: anime.id,
+        userId: user.id,
+        data: data || null,
+      })
     }
 
     checkSavedAnime()
@@ -514,28 +876,27 @@ function AnimeDetails() {
     return () => {
       active = false
     }
-  }, [anime?.id, user?.id])
+  }, [anime?.id, user?.id, currentAnimeReady])
 
-  // Refresh main anime saved status.
   async function refreshCurrentEntry() {
     if (!anime?.id || !user?.id) return
 
     const { data, error: lookupError } = await supabase
       .from('anime')
-      .select('id, is_watchlist, status')
+      .select('id, is_watchlist, status, franchise_id, franchise_name')
       .eq('user_id', user.id)
       .eq('anilist_id', anime.id)
       .maybeSingle()
 
-    if (lookupError) {
-      console.error('Anime Refresh Error:', lookupError)
-      return
-    }
+    if (lookupError) throw lookupError
 
-    setCurrentEntry(data || null)
+    setCurrentEntryData({
+      animeId: anime.id,
+      userId: user.id,
+      data: data || null,
+    })
   }
 
-  // All related anime except the currently opened anime.
   const relatedAnime = useMemo(
     () =>
       franchiseEntries
@@ -546,7 +907,6 @@ function AnimeDetails() {
           const yearB = b.startDate?.year || b.seasonYear || Infinity
 
           if (yearA !== yearB) return yearA - yearB
-
           return a.id - b.id
         }),
     [franchiseEntries, anime?.id],
@@ -562,12 +922,34 @@ function AnimeDetails() {
     [anime, franchiseEntries],
   )
 
+  const relatedSavedReady =
+    !user?.id ||
+    relatedAnimeIds.length === 0 ||
+    (
+      relatedSavedData?.animeId === animeId &&
+      relatedSavedData?.userId === user.id
+    )
+
+  const relatedSaved = relatedSavedReady && user?.id
+    ? relatedSavedData?.data || {}
+    : {}
+
+  const relatedSavedLoading = Boolean(
+    user?.id &&
+    relatedAnimeIds.length > 0 &&
+    !relatedSavedReady,
+  )
+
   // Check which related anime are already saved.
   useEffect(() => {
     let active = true
 
     async function checkRelatedAnime() {
-      if (!user?.id || relatedAnimeIds.length === 0) {
+      if (
+        !currentAnimeReady ||
+        !user?.id ||
+        relatedAnimeIds.length === 0
+      ) {
         return
       }
 
@@ -581,6 +963,11 @@ function AnimeDetails() {
 
       if (lookupError) {
         console.error('Related Anime Check Error:', lookupError)
+        setRelatedSavedData({
+          animeId,
+          userId: user.id,
+          data: {},
+        })
         return
       }
 
@@ -592,7 +979,11 @@ function AnimeDetails() {
           : 'collection'
       })
 
-      setRelatedSaved(saved)
+      setRelatedSavedData({
+        animeId,
+        userId: user.id,
+        data: saved,
+      })
     }
 
     checkRelatedAnime()
@@ -600,23 +991,92 @@ function AnimeDetails() {
     return () => {
       active = false
     }
-  }, [user?.id, relatedAnimeIds])
+  }, [user?.id, animeId, currentAnimeReady, relatedAnimeIds])
 
-  // Save only the selected anime to Watchlist.
-  async function addToWatchlist() {
+  // Load existing Watchlist franchises.
+  useEffect(() => {
+    let active = true
+
+    async function loadWatchlistFranchises() {
+      if (!user?.id) {
+        setFranchisesLoading(false)
+        return
+      }
+
+      const { data, error: lookupError } = await supabase
+        .from('anime')
+        .select('franchise_id, franchise_name, title')
+        .eq('user_id', user.id)
+        .eq('is_watchlist', true)
+
+      if (!active) return
+
+      if (lookupError) {
+        console.error('Watchlist Franchise Error:', lookupError)
+        setFranchiseOptions([])
+        setFranchisesLoading(false)
+        return
+      }
+
+      const grouped = new Map()
+
+      ;(data || []).forEach((entry) => {
+        const name = entry.franchise_name?.trim()
+        if (!name) return
+
+        const key = entry.franchise_id || name.toLowerCase()
+
+        if (!grouped.has(key)) {
+          grouped.set(key, {
+            key,
+            id: entry.franchise_id || `manual-${key}`,
+            name,
+            count: 0,
+          })
+        }
+
+        grouped.get(key).count += 1
+      })
+
+      setFranchiseOptions(
+        Array.from(grouped.values()).sort((a, b) =>
+          a.name.localeCompare(b.name),
+        ),
+      )
+      setFranchisesLoading(false)
+    }
+
+    loadWatchlistFranchises()
+
+    return () => {
+      active = false
+    }
+  }, [user?.id])
+
+  function openFranchiseModal() {
     if (!user) {
-      setMessage('Please log in to save anime.')
+      setMessage('Please log in to add anime to a franchise.')
       setMessageType('error')
       return
     }
 
-    if (!anime || saving) return
+    setMessage('')
+    setNewFranchiseName('')
+    setFranchiseModalOpen(true)
+  }
+
+  // Save the selected anime to a chosen Watchlist franchise only.
+  async function addAnimeToFranchise(franchise) {
+    if (!user?.id || !anime || saving) return
 
     setSaving(true)
-    setSavingAction('watchlist')
+    setSavingAction('franchise')
     setMessage('')
 
     try {
+      const franchiseId = franchise.id || `manual-${anime.id}`
+      const franchiseName = franchise.name.trim()
+
       const { data: existing, error: lookupError } = await supabase
         .from('anime')
         .select('id')
@@ -636,7 +1096,9 @@ function AnimeDetails() {
         total_episodes: anime.episodes || 0,
         status: 'Planning',
         is_watchlist: true,
-        ...franchiseInfo,
+        franchise_id: franchiseId,
+        franchise_name: franchiseName,
+        relation_type: franchiseInfo.relation_type || 'RELATED',
       }
 
       if (existing) {
@@ -664,17 +1126,14 @@ function AnimeDetails() {
 
       await refreshCurrentEntry()
 
+      setFranchiseModalOpen(false)
       setMessage(
-        `${getTitle(anime)} was added to your Watchlist. Other franchise anime were not added.`,
+        `${getTitle(anime)} was added to "${franchiseName}". Only this anime was added.`,
       )
-
       setMessageType('success')
     } catch (err) {
-      console.error('Add Watchlist Error:', err)
-
-      setMessage(
-        err.message || 'Unable to add this anime to Watchlist.',
-      )
+      console.error('Add Anime to Franchise Error:', err)
+      setMessage(err.message || 'Unable to add this anime to the franchise.')
       setMessageType('error')
     } finally {
       setSaving(false)
@@ -682,8 +1141,28 @@ function AnimeDetails() {
     }
   }
 
-  // Save only the selected anime to My Collection.
-  async function saveSelectedAnime(status) {
+  function createNewFranchise() {
+    const name = newFranchiseName.trim()
+
+    if (!name || !anime || saving) return
+
+    const existingFranchise = franchiseOptions.find(
+      (franchise) => franchise.name.toLowerCase() === name.toLowerCase(),
+    )
+
+    if (existingFranchise) {
+      addAnimeToFranchise(existingFranchise)
+      return
+    }
+
+    addAnimeToFranchise({
+      id: `manual-${anime.id}`,
+      name,
+    })
+  }
+
+  // Add only the currently selected anime to Completed.
+  async function addToCompleted() {
     if (!user) {
       setMessage('Please log in to save anime.')
       setMessageType('error')
@@ -693,7 +1172,7 @@ function AnimeDetails() {
     if (!anime || saving) return
 
     setSaving(true)
-    setSavingAction(status === 'Watching' ? 'watching' : 'collection')
+    setSavingAction('completed')
     setMessage('')
 
     try {
@@ -714,7 +1193,7 @@ function AnimeDetails() {
           null,
         anime_type: anime.format || 'Unknown',
         total_episodes: anime.episodes || 0,
-        status,
+        status: 'Completed',
         is_watchlist: false,
         ...franchiseInfo,
       }
@@ -733,7 +1212,7 @@ function AnimeDetails() {
           .insert({
             user_id: user.id,
             anilist_id: anime.id,
-            episodes_watched: 0,
+            episodes_watched: anime.episodes || 0,
             rating: null,
             is_favourite: false,
             ...animeData,
@@ -745,16 +1224,12 @@ function AnimeDetails() {
       await refreshCurrentEntry()
 
       setMessage(
-        status === 'Watching'
-          ? `${getTitle(anime)} moved to Currently Watching.`
-          : `${getTitle(anime)} added to My Collection.`,
+        `${getTitle(anime)} was added to Completed. No other franchise anime were changed.`,
       )
-
       setMessageType('success')
     } catch (err) {
-      console.error('Save Anime Error:', err)
-
-      setMessage(err.message || 'Unable to save this anime.')
+      console.error('Add Completed Error:', err)
+      setMessage(err.message || 'Unable to add this anime to Completed.')
       setMessageType('error')
     } finally {
       setSaving(false)
@@ -799,8 +1274,8 @@ function AnimeDetails() {
         total_episodes: related.episodes || 0,
         status: 'Planning',
         is_watchlist: isWatchlist,
-        franchise_id: franchiseInfo.franchise_id,
-        franchise_name: franchiseInfo.franchise_name,
+        franchise_id: currentEntry.franchise_id || franchiseInfo.franchise_id,
+        franchise_name: currentEntry.franchise_name || franchiseInfo.franchise_name,
         relation_type: relationType || related.relationType || 'RELATED',
       }
 
@@ -836,21 +1311,30 @@ function AnimeDetails() {
         if (insertError) throw insertError
       }
 
-      setRelatedSaved((previous) => ({
-        ...previous,
-        [related.id]: isWatchlist ? 'watchlist' : 'collection',
-      }))
+      setRelatedSavedData((previous) => {
+        const previousData =
+          previous?.animeId === animeId && previous?.userId === user.id
+            ? previous.data || {}
+            : {}
+
+        return {
+          animeId,
+          userId: user.id,
+          data: {
+            ...previousData,
+            [related.id]: isWatchlist ? 'watchlist' : 'collection',
+          },
+        }
+      })
 
       setMessage(
         `${getTitle(related)} added to ${
           isWatchlist ? 'Watchlist' : 'My Collection'
-        } under ${franchiseInfo.franchise_name}.`,
+        } under ${currentEntry.franchise_name || franchiseInfo.franchise_name}.`,
       )
-
       setMessageType('success')
     } catch (err) {
       console.error('Add Related Anime Error:', err)
-
       setMessage(err.message || 'Unable to add this anime.')
       setMessageType('error')
     } finally {
@@ -858,128 +1342,117 @@ function AnimeDetails() {
     }
   }
 
-  // Invalid anime ID.
   if (!validId) {
     return (
-      <ErrorScreen
-        message="Invalid anime ID."
-        onBack={() => navigate(-1)}
-      />
-    )
-  }
-
-  if (loading || !anime || anime.id !== animeId) {
-    return (
-      <div className="flex min-h-107.5 flex-col items-center justify-center gap-4">
-        <Loader2 size={34} className="animate-spin text-[#ff303a]" />
-        <p className="text-sm text-gray-400">
-          Loading anime details...
-        </p>
+      <div className="anime-details-page">
+        <AnimeDetailsStyles />
+        <ErrorScreen
+          message="Invalid anime ID."
+          onBack={() => navigate(-1)}
+        />
       </div>
     )
   }
 
-  if (error) {
+  if (error && (!anime || anime.id !== animeId)) {
     return (
-      <ErrorScreen
-        message={error}
-        onBack={() => navigate(-1)}
-      />
+      <div className="anime-details-page">
+        <AnimeDetailsStyles />
+        <ErrorScreen
+          message={error}
+          onBack={() => navigate(-1)}
+        />
+      </div>
     )
   }
 
+  const initialLoading =
+    loading ||
+    !currentAnimeReady ||
+    !currentEntryReady ||
+    franchiseLoading ||
+    relatedSavedLoading
+
+  if (initialLoading) {
+    return <AnimeDetailsSkeleton />
+  }
+
   const title = getTitle(anime)
-
-  const studioNames =
-    anime.studios?.nodes?.map((studio) => studio.name) || []
-
+  const studioNames = anime.studios?.nodes?.map((studio) => studio.name) || []
   const description = cleanDescription(anime.description)
 
-  const isInWatchlist =
-    currentEntry && currentEntry.is_watchlist
-
   return (
-    <div className="min-w-0 space-y-5 pb-10 sm:space-y-7">
+    <div className="anime-details-page min-w-0 space-y-5 pb-10 sm:space-y-7">
+      <AnimeDetailsStyles />
 
-      {/* Back button */}
       <button
         type="button"
         onClick={() => navigate(-1)}
-        className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/8 bg-white/3 px-3 py-2 text-xs font-medium text-gray-400 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-white"
+        className="ad-surface ad-muted inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition hover:text-red-500"
       >
         <ArrowLeft size={15} />
         Back
       </button>
 
-      {/* Hero section */}
-      <section className="relative isolate overflow-hidden rounded-2xl border border-white/10 bg-[#101116] shadow-2xl shadow-black/30">
-
+      {/* Hero */}
+      <section className="ad-hero rounded-2xl border ad-border shadow-xl">
         {anime.bannerImage && (
           <div
             className="absolute inset-0 -z-20 bg-cover bg-center"
-            style={{
-              backgroundImage: `url(${anime.bannerImage})`,
-            }}
+            style={{ backgroundImage: `url(${anime.bannerImage})` }}
           />
         )}
 
-        <div className="absolute inset-0 -z-10 bg-linear-to-r from-[#08090d] via-[#08090d]/90 to-[#08090d]/55" />
-        <div className="absolute inset-0 -z-10 bg-linear-to-t from-[#08090d] via-transparent to-black/15" />
+        <div className="ad-hero-overlay" />
 
         <div className="grid gap-5 p-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-6 sm:p-7 md:p-9">
-
           <div className="mx-auto w-36 sm:mx-0 sm:w-full">
             {anime.coverImage?.extraLarge || anime.coverImage?.large ? (
               <img
                 src={anime.coverImage?.extraLarge || anime.coverImage?.large}
                 alt={title}
-                className="aspect-3/4 w-full rounded-xl border border-white/10 object-cover shadow-2xl shadow-black/50"
+                className="aspect-3/4 w-full rounded-xl border ad-border object-cover shadow-xl"
               />
             ) : (
-              <div className="flex aspect-3/4 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-gray-500">
+              <div className="ad-raised ad-muted flex aspect-3/4 items-center justify-center rounded-xl border ad-border">
                 <Tv size={40} />
               </div>
             )}
           </div>
 
           <div className="flex min-w-0 flex-col justify-center">
-
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md border border-red-500/20 bg-red-500/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-red-400">
+              <span className="ad-tag rounded-md px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider">
                 {anime.format || 'Anime'}
               </span>
 
               {anime.seasonYear && (
-                <span className="text-xs text-gray-400">
-                  {anime.seasonYear}
-                </span>
+                <span className="ad-muted text-xs">{anime.seasonYear}</span>
               )}
 
               {anime.season && (
-                <span className="text-xs text-gray-500">
-                  {anime.season}
-                </span>
+                <span className="ad-subtle text-xs">{anime.season}</span>
               )}
             </div>
 
-            <h1 className="mt-3 wrap-break-words text-2xl font-black leading-tight text-white sm:text-3xl md:text-4xl">
+            <h1 className="ad-text mt-3 wrap-break-words text-2xl font-black leading-tight sm:text-3xl md:text-4xl">
               {title}
             </h1>
 
             {anime.title?.romaji && anime.title.romaji !== title && (
-              <p className="mt-2 wrap-break-words text-sm text-gray-400">
+              <p className="ad-muted mt-2 wrap-break-words text-sm">
                 {anime.title.romaji}
               </p>
             )}
 
             {anime.title?.native && (
-              <p className="mt-1 wrap-break-words text-sm text-gray-500">
+              <p className="ad-subtle mt-1 wrap-break-words text-sm">
                 {anime.title.native}
               </p>
             )}
 
-            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-300">
-              <span className="flex items-center gap-1.5 text-yellow-400">
+            <div className="ad-muted mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+              <span className="flex items-center gap-1.5 text-yellow-500">
                 <Star size={14} fill="currentColor" />
                 {anime.averageScore
                   ? `${(anime.averageScore / 10).toFixed(1)}/10`
@@ -991,78 +1464,63 @@ function AnimeDetails() {
                 {anime.episodes ?? '?'} Episodes
               </span>
 
-              <span className="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-gray-300">
+              <span className="ad-soft ad-border rounded-md border px-2 py-1">
                 {anime.status?.replaceAll('_', ' ') || 'Unknown'}
               </span>
             </div>
 
-            {!checkingEntry && currentEntry && (
+            {currentEntry && (
               <div className="mt-4">
-                <span className="inline-flex items-center gap-1.5 rounded-lg border border-green-500/20 bg-green-500/10 px-3 py-2 text-[11px] font-semibold text-green-400">
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-green-500/20 bg-green-500/10 px-3 py-2 text-[11px] font-semibold text-green-600">
                   <Check size={13} />
-                  {isInWatchlist
-                    ? 'Already in Watchlist'
+                  {currentEntry.is_watchlist
+                    ? `In Watchlist${currentEntry.franchise_name ? ` · ${currentEntry.franchise_name}` : ''}`
                     : `In My Collection · ${currentEntry.status}`}
                 </span>
               </div>
             )}
 
-            {/* Main anime action buttons */}
+            {/* Two main actions */}
             <div className="mt-5 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-
               <button
                 type="button"
-                onClick={addToWatchlist}
-                disabled={saving || checkingEntry}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-blue-500/25 bg-blue-500/10 px-4 py-2.5 text-xs font-bold text-blue-300 transition hover:bg-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={openFranchiseModal}
+                disabled={saving}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-blue-500/25 bg-blue-500/10 px-5 py-2.5 text-xs font-bold text-blue-500 transition hover:bg-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {saving && savingAction === 'watchlist' ? (
+                {saving && savingAction === 'franchise' ? (
                   <Loader2 size={15} className="animate-spin" />
                 ) : (
-                  <Bookmark size={15} />
+                  <FolderOpen size={15} />
                 )}
-
-                Add to Watchlist
+                Add to Franchise
               </button>
 
               <button
                 type="button"
-                onClick={() => saveSelectedAnime('Watching')}
-                disabled={saving || checkingEntry}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-linear-to-r from-[#e50914] to-[#a5000a] px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-red-950/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={addToCompleted}
+                disabled={saving || currentEntry?.status === 'Completed' && !currentEntry.is_watchlist}
+                className="ad-primary-button inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-xs font-bold shadow-lg transition disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {saving && savingAction === 'watching' ? (
+                {saving && savingAction === 'completed' ? (
                   <Loader2 size={15} className="animate-spin" />
+                ) : currentEntry?.status === 'Completed' && !currentEntry.is_watchlist ? (
+                  <Check size={15} />
                 ) : (
-                  <PlayCircle size={15} />
+                  <Trophy size={15} />
                 )}
-
-                Move to Watching
+                {currentEntry?.status === 'Completed' && !currentEntry.is_watchlist
+                  ? 'Already Completed'
+                  : 'Add to Completed'}
               </button>
-
-              <button
-                type="button"
-                onClick={() => saveSelectedAnime('Planning')}
-                disabled={saving || checkingEntry}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-semibold text-gray-200 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {saving && savingAction === 'collection' ? (
-                  <Loader2 size={15} className="animate-spin" />
-                ) : (
-                  <Library size={15} />
-                )}
-
-                Move to Collection
-              </button>
-
             </div>
 
             {message && (
               <div
                 className={`mt-4 rounded-lg border px-3 py-2.5 text-xs leading-5 ${
                   messageType === 'error'
-                    ? 'border-red-500/20 bg-red-500/10 text-red-400'
-                    : 'border-green-500/20 bg-green-500/10 text-green-400'
+                    ? 'border-red-500/20 bg-red-500/10 text-red-500'
+                    : 'border-green-500/20 bg-green-500/10 text-green-600'
                 }`}
               >
                 {message}
@@ -1072,7 +1530,7 @@ function AnimeDetails() {
             <button
               type="button"
               onClick={() => navigate('/collection')}
-              className="mt-4 inline-flex min-h-10 items-center gap-2 self-start text-xs font-semibold text-gray-400 transition hover:text-white"
+              className="ad-muted mt-4 inline-flex min-h-10 items-center gap-2 self-start text-xs font-semibold transition hover:text-red-500"
             >
               <PlayCircle size={15} />
               View My Collection
@@ -1081,26 +1539,25 @@ function AnimeDetails() {
         </div>
       </section>
 
-      {/* Related anime and franchise */}
-      <section className="overflow-hidden rounded-2xl border border-white/8 bg-[#0e0f14]">
-
-        <div className="flex flex-col gap-3 border-b border-white/8 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      {/* Related anime */}
+      <section className="ad-surface overflow-hidden rounded-2xl border">
+        <div className="flex flex-col gap-3 border-b ad-border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-[#e50914]/20 to-transparent text-red-400">
+            <div className="ad-tag flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
               <Film size={18} />
             </div>
 
             <div className="min-w-0">
-              <h2 className="text-sm font-bold text-white">
+              <h2 className="ad-text text-sm font-bold">
                 Related Anime & Franchise
               </h2>
-              <p className="mt-0.5 text-[10px] leading-5 text-gray-500">
+              <p className="ad-subtle mt-0.5 text-[10px] leading-5">
                 Browse seasons, sequels, prequels, movies, OVAs and specials
               </p>
             </div>
           </div>
 
-          <span className="self-start rounded-md border border-white/8 bg-white/5 px-2 py-1 text-[10px] text-gray-400 sm:self-auto">
+          <span className="ad-soft ad-border ad-muted self-start rounded-md border px-2 py-1 text-[10px] sm:self-auto">
             {relatedAnime.length} Entries
           </span>
         </div>
@@ -1114,12 +1571,12 @@ function AnimeDetails() {
               return (
                 <div
                   key={related.id}
-                  className="group min-w-0 overflow-hidden rounded-xl border border-white/8 bg-white/3 transition hover:border-red-500/30"
+                  className="ad-card group min-w-0 overflow-hidden rounded-xl transition"
                 >
                   <button
                     type="button"
                     onClick={() => navigate(`/anime/${related.id}`)}
-                    className="relative block w-full overflow-hidden bg-[#17181e] text-left"
+                    className="ad-raised relative block w-full overflow-hidden text-left"
                   >
                     {related.coverImage?.large ? (
                       <img
@@ -1129,13 +1586,13 @@ function AnimeDetails() {
                         className="aspect-3/4 w-full object-cover transition duration-500 group-hover:scale-105"
                       />
                     ) : (
-                      <div className="flex aspect-3/4 items-center justify-center text-gray-600">
+                      <div className="ad-muted flex aspect-3/4 items-center justify-center">
                         <Film size={28} />
                       </div>
                     )}
 
                     <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/90 to-transparent p-2 pt-7">
-                      <span className="inline-block rounded-md border border-red-400/20 bg-black/50 px-2 py-1 text-[9px] font-semibold text-red-300">
+                      <span className="inline-block rounded-md border border-red-400/20 bg-black/60 px-2 py-1 text-[9px] font-semibold text-red-300">
                         {formatRelation(related.relationType)}
                       </span>
                     </div>
@@ -1151,11 +1608,11 @@ function AnimeDetails() {
                       onClick={() => navigate(`/anime/${related.id}`)}
                       className="w-full text-left"
                     >
-                      <h3 className="line-clamp-2 text-xs font-semibold leading-5 text-gray-200 transition group-hover:text-red-400">
+                      <h3 className="ad-text line-clamp-2 text-xs font-semibold leading-5 transition group-hover:text-red-500">
                         {getTitle(related)}
                       </h3>
 
-                      <p className="mt-1 text-[10px] text-gray-500">
+                      <p className="ad-subtle mt-1 text-[10px]">
                         {related.seasonYear || related.startDate?.year || 'Anime'}
                         {related.format ? ` • ${related.format}` : ''}
                       </p>
@@ -1163,33 +1620,24 @@ function AnimeDetails() {
 
                     <button
                       type="button"
-                      onClick={() =>
-                        addRelatedToFranchise(
-                          related,
-                          related.relationType,
-                        )
-                      }
+                      onClick={() => addRelatedToFranchise(related, related.relationType)}
                       disabled={
                         !currentEntry ||
-                        checkingEntry ||
                         saving ||
                         relatedSavingId !== null ||
                         Boolean(savedList)
                       }
                       className={`mt-3 flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[10px] font-bold transition disabled:cursor-not-allowed ${
                         savedList
-                          ? 'border border-green-500/20 bg-green-500/10 text-green-400'
+                          ? 'border border-green-500/20 bg-green-500/10 text-green-600'
                           : !currentEntry
-                            ? 'border border-white/8 bg-white/5 text-gray-500'
-                            : 'border border-red-500/25 bg-red-500/10 text-red-300 hover:bg-red-500/20'
+                            ? 'ad-soft ad-muted ad-border border'
+                            : 'border border-red-500/25 bg-red-500/10 text-red-500 hover:bg-red-500/20'
                       }`}
                     >
                       {isSaving ? (
                         <>
-                          <Loader2
-                            size={12}
-                            className="animate-spin"
-                          />
+                          <Loader2 size={12} className="animate-spin" />
                           Adding...
                         </>
                       ) : savedList ? (
@@ -1206,7 +1654,7 @@ function AnimeDetails() {
                     </button>
 
                     {savedList && (
-                      <p className="mt-1.5 text-center text-[9px] text-gray-500">
+                      <p className="ad-subtle mt-1.5 text-center text-[9px]">
                         In {savedList === 'watchlist' ? 'Watchlist' : 'Collection'}
                       </p>
                     )}
@@ -1215,20 +1663,13 @@ function AnimeDetails() {
               )
             })}
           </div>
-        ) : franchiseLoading ? (
-          <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
-            <Loader2 size={27} className="animate-spin text-red-400" />
-            <p className="mt-3 text-xs text-gray-400">
-              Finding franchise entries...
-            </p>
-          </div>
         ) : (
           <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
-            <Film size={27} className="text-gray-600" />
-            <p className="mt-3 text-xs font-semibold text-gray-300">
+            <Film size={27} className="ad-subtle" />
+            <p className="ad-text mt-3 text-xs font-semibold">
               No related anime found
             </p>
-            <p className="mt-1 max-w-sm text-[10px] leading-5 text-gray-500">
+            <p className="ad-subtle mt-1 max-w-sm text-[10px] leading-5">
               AniList has not provided any related entries for this anime.
             </p>
           </div>
@@ -1236,44 +1677,39 @@ function AnimeDetails() {
       </section>
 
       {/* Genres */}
-      <section className="rounded-2xl border border-white/8 bg-[#0e0f14] p-4 sm:p-5">
+      <section className="ad-surface rounded-2xl border p-4 sm:p-5">
         <SectionHeading title="Genres" />
 
         {anime.genres?.length > 0 ? (
           <div className="flex flex-wrap gap-2">
             {anime.genres.map((genre) => (
-              <span
-                key={genre}
-                className="rounded-full border border-red-500/15 bg-red-500/8 px-3 py-1.5 text-[11px] font-medium text-red-300"
-              >
+              <span key={genre} className="ad-tag rounded-full px-3 py-1.5 text-[11px] font-medium">
                 {genre}
               </span>
             ))}
           </div>
         ) : (
-          <p className="text-xs text-gray-500">
-            No genres available.
-          </p>
+          <p className="ad-subtle text-xs">No genres available.</p>
         )}
       </section>
 
       {/* Synopsis */}
-      <section className="rounded-2xl border border-white/8 bg-[#0e0f14] p-4 sm:p-5">
+      <section className="ad-surface rounded-2xl border p-4 sm:p-5">
         <SectionHeading title="Synopsis" />
 
         {description ? (
-          <p className="whitespace-pre-line text-xs leading-7 text-gray-300 sm:text-sm">
+          <p className="ad-muted whitespace-pre-line text-xs leading-7 sm:text-sm">
             {description}
           </p>
         ) : (
-          <p className="text-xs text-gray-500">
+          <p className="ad-subtle text-xs">
             No synopsis available for this anime.
           </p>
         )}
       </section>
 
       {/* Anime information */}
-      <section className="rounded-2xl border border-white/8 bg-[#0e0f14] p-4 sm:p-5">
+      <section className="ad-surface rounded-2xl border p-4 sm:p-5">
         <SectionHeading title="Anime Information" />
 
         <div className="grid grid-cols-2 gap-x-5 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
@@ -1282,11 +1718,7 @@ function AnimeDetails() {
 
           <InfoItem
             label="Score"
-            value={
-              anime.averageScore
-                ? `${(anime.averageScore / 10).toFixed(1)}/10`
-                : null
-            }
+            value={anime.averageScore ? `${(anime.averageScore / 10).toFixed(1)}/10` : null}
           />
 
           <InfoItem label="Season" value={anime.season} />
@@ -1309,29 +1741,30 @@ function AnimeDetails() {
             value={anime.source?.replaceAll('_', ' ')}
           />
 
-          <InfoItem
-            label="Start Date"
-            value={formatDate(anime.startDate)}
-          />
-
-          <InfoItem
-            label="End Date"
-            value={formatDate(anime.endDate)}
-          />
-
-          <InfoItem
-            label="Main Studio"
-            value={studioNames.join(', ')}
-          />
+          <InfoItem label="Start Date" value={formatDate(anime.startDate)} />
+          <InfoItem label="End Date" value={formatDate(anime.endDate)} />
+          <InfoItem label="Main Studio" value={studioNames.join(', ')} />
         </div>
       </section>
+
+      <AddToFranchiseModal
+        open={franchiseModalOpen}
+        onClose={() => setFranchiseModalOpen(false)}
+        franchises={franchiseOptions}
+        franchisesLoading={franchisesLoading}
+        newFranchiseName={newFranchiseName}
+        setNewFranchiseName={setNewFranchiseName}
+        onSelectFranchise={addAnimeToFranchise}
+        onCreateFranchise={createNewFranchise}
+        saving={saving}
+      />
     </div>
   )
 }
 
 function SectionHeading({ title }) {
   return (
-    <h2 className="mb-4 flex items-center gap-2 text-sm font-bold text-white">
+    <h2 className="ad-text mb-4 flex items-center gap-2 text-sm font-bold">
       <span className="h-4 w-1 rounded-full bg-[#e50914]" />
       {title}
     </h2>
@@ -1341,11 +1774,10 @@ function SectionHeading({ title }) {
 function InfoItem({ label, value }) {
   return (
     <div className="min-w-0">
-      <p className="text-[10px] font-medium uppercase tracking-wider text-gray-500">
+      <p className="ad-subtle text-[10px] font-medium uppercase tracking-wider">
         {label}
       </p>
-
-      <p className="mt-1.5 wrap-break-words text-xs font-medium text-gray-200">
+      <p className="ad-text mt-1.5 wrap-break-words text-xs font-medium">
         {value || 'Unknown'}
       </p>
     </div>
@@ -1354,17 +1786,15 @@ function InfoItem({ label, value }) {
 
 function ErrorScreen({ message, onBack }) {
   return (
-    <div className="flex min-h-107.5 flex-col items-center justify-center px-4 text-center">
-      <AlertCircle size={34} className="text-red-400" />
-
-      <p className="mt-3 text-sm font-semibold text-red-400">
-        {message}
-      </p>
+    <div className="anime-details-page flex min-h-107.5 flex-col items-center justify-center px-4 text-center">
+      <AnimeDetailsStyles />
+      <AlertCircle size={34} className="text-red-500" />
+      <p className="ad-text mt-3 text-sm font-semibold">{message}</p>
 
       <button
         type="button"
         onClick={onBack}
-        className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-lg bg-linear-to-r from-[#e50914] to-[#a5000a] px-4 py-2.5 text-xs font-semibold text-white transition hover:brightness-110"
+        className="ad-primary-button mt-5 inline-flex min-h-10 items-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold transition"
       >
         <ArrowLeft size={15} />
         Go Back
